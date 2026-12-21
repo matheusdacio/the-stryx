@@ -10,6 +10,8 @@ import { formatData, formatHorario } from '../../utils/data'
 import { musicasComBloco } from '../../utils/blocos'
 import { getYouTubeId } from '../../utils/youtube'
 import { showToast } from '../../utils/toast'
+import OuvidoMesa from './OuvidoMesa'
+import { podeOuvirAqui } from '../../utils/device'
 
 export default function PerformanceMode({ event, onClose }) {
   useFecharComVoltar(onClose)
@@ -161,6 +163,17 @@ export default function PerformanceMode({ event, onClose }) {
     if (idxAtual > 0) moverPara(idxAtual - 1)
   }
 
+  // Ouvido na mesa (só no aparelho ligado nela): avança na reta final com
+  // o final da anterior à vista, e limpa esse aviso quando ela acaba
+  const [ouvirAqui] = useState(podeOuvirAqui)
+  const avancarPelaMesa = (anteriorTocando) => {
+    if (idxAtual < setlist.length - 1) moverPara(idxAtual + 1, { anteriorTocando, motivo: 'mesa' })
+  }
+  const anteriorTerminou = () => {
+    if (!palco?.anteriorTocando) return
+    updateDoc(doc(db, 'ensaios', event.id), { 'palco.anteriorTocando': false }).catch(() => {})
+  }
+
   const alternarSeguir = () => {
     if (seguindo) setIdx(idxAtual) // o "só eu" começa de onde a banda está
     setSeguindo(!seguindo)
@@ -256,6 +269,17 @@ export default function PerformanceMode({ event, onClose }) {
         >
           {seguindo ? '🔗 Ao vivo' : '👤 Só eu · voltar'}
         </button>
+        {ouvirAqui && (
+          <OuvidoMesa
+            musicaChave={`${idxAtual}:${current.id}`}
+            idxAtual={idxAtual}
+            duracaoSeg={current.duracaoSeg || null}
+            podeAvancar={idxAtual < setlist.length - 1}
+            aoVivo={seguindo}
+            onAvancar={avancarPelaMesa}
+            onAnteriorTerminou={anteriorTerminou}
+          />
+        )}
         <span className="perf-event-name">
           {event.type === 'apresentacao' ? '🎤' : '🎸'} {formatData(event.date, { curta: true })}
           {horarioEvento ? ` · ${horarioEvento}` : ''}

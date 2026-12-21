@@ -577,6 +577,37 @@ button { font-family: inherit; }
 }
 .perf-sync.on { border: 1px solid rgba(16, 185, 129, 0.5); color: var(--green); }
 .perf-sync.solo { border: 1px solid var(--yellow); color: var(--yellow); background: rgba(245, 158, 11, 0.1); }
+/* Ouvido na mesa: chip no topo + painel de entrada, canais e limiar */
+.perf-ouvido-chip {
+  font-size: 0.78rem; font-weight: 700; padding: 5px 10px; border-radius: 999px;
+  background: transparent; border: 1px solid var(--border); color: var(--text-muted);
+  cursor: pointer; white-space: nowrap; font-variant-numeric: tabular-nums;
+}
+.perf-ouvido-chip.on { border-color: rgba(99, 102, 241, 0.6); color: #a5b4fc; }
+.perf-ouvido-chip.erro { border-color: var(--yellow); color: var(--yellow); }
+.perf-ouvido {
+  width: 100%; max-width: 520px; display: flex; flex-direction: column; gap: 12px;
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+  padding: 16px;
+}
+.perf-ouvido-topo { display: flex; align-items: center; justify-content: space-between; }
+.perf-ouvido-topo h3 { margin: 0; font-size: 1.1rem; }
+.perf-ouvido-dica, .perf-ouvido-legenda { font-size: 0.85rem; color: var(--text-muted); line-height: 1.45; }
+.perf-ouvido-aviso { font-size: 0.85rem; color: var(--yellow); }
+.perf-ouvido-status { font-size: 0.9rem; font-variant-numeric: tabular-nums; }
+.perf-ouvido-campo { display: flex; flex-direction: column; gap: 6px; font-size: 0.85rem; color: var(--text-muted); }
+.perf-ouvido-campo select, .perf-ouvido-campo input[type='range'] { width: 100%; }
+.perf-ouvido-canais { display: flex; flex-direction: column; gap: 4px; }
+.perf-ouvido-canal { display: flex; align-items: center; gap: 8px; font-size: 0.8rem; cursor: pointer; }
+.perf-ouvido-num { width: 18px; text-align: right; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.perf-ouvido-medidor {
+  position: relative; flex: 1; height: 8px; border-radius: 4px;
+  background: var(--surface2); overflow: hidden;
+}
+.perf-ouvido-barra { position: absolute; inset: 0 auto 0 0; background: var(--gray); transition: width 0.1s linear; }
+.perf-ouvido-barra.som { background: var(--green); }
+.perf-ouvido-limiar { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--yellow); }
+.perf-ouvido-db { width: 30px; text-align: right; color: var(--text-muted); font-variant-numeric: tabular-nums; }
 /* Final da música anterior, enquanto a banda ainda termina ela */
 .perf-fim-anterior {
   width: 100%; max-width: 640px; margin: 0 auto 6px; text-align: left;
@@ -611,7 +642,13 @@ button { font-family: inherit; }
 .perf-lista-item.active { border-color: var(--red); color: var(--red); font-weight: 700; }
 .perf-lista-pos { color: var(--text-muted); font-weight: 700; min-width: 22px; }
 .perf-lista-bloco { list-style: none; font-size: 0.78rem; font-weight: 700; letter-spacing: 0.6px; text-transform: uppercase; color: var(--text-muted); margin: 10px 0 2px; }
-.perf-event-name { font-size: 0.85rem; color: var(--text-muted); }
+.perf-event-name {
+  font-size: 0.85rem; color: var(--text-muted);
+  /* Com o Ao vivo (e o ouvido) no topo, o nome do evento cede espaço em
+     vez de quebrar em várias linhas no celular */
+  flex: 1; min-width: 0; text-align: center;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
 .perf-close {
   font-size: 1.1rem; padding: 6px 14px; border-radius: var(--radius);
   background: transparent; border: 1px solid var(--border);
