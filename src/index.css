@@ -570,6 +570,31 @@ button { font-family: inherit; }
   background: rgba(99, 102, 241, 0.18); border: 1px solid var(--accent);
   color: #a5b4fc; cursor: pointer; white-space: nowrap;
 }
+/* Ao vivo (segue a banda) × Só eu (navega sozinho) */
+.perf-sync {
+  font-size: 0.78rem; font-weight: 700; padding: 5px 10px; border-radius: 999px;
+  background: transparent; cursor: pointer; white-space: nowrap;
+}
+.perf-sync.on { border: 1px solid rgba(16, 185, 129, 0.5); color: var(--green); }
+.perf-sync.solo { border: 1px solid var(--yellow); color: var(--yellow); background: rgba(245, 158, 11, 0.1); }
+/* Final da música anterior, enquanto a banda ainda termina ela */
+.perf-fim-anterior {
+  width: 100%; max-width: 640px; margin: 0 auto 6px; text-align: left;
+  border: 1px solid var(--yellow); border-radius: var(--radius);
+  background: rgba(245, 158, 11, 0.1); padding: 10px 14px;
+}
+.perf-fim-anterior-topo {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  font-size: 0.8rem; font-weight: 700; letter-spacing: 1px; text-transform: uppercase;
+  color: var(--yellow);
+}
+.perf-fim-anterior-topo button {
+  background: none; border: none; color: var(--yellow); font-size: 1rem; cursor: pointer; padding: 2px 6px;
+}
+.perf-fim-anterior-notas {
+  margin-top: 4px; white-space: pre-wrap; line-height: 1.4;
+  font-size: clamp(1.05rem, 3.2vw, 1.35rem); color: var(--text);
+}
 .perf-lista-overlay {
   position: fixed; inset: 0; z-index: 30;
   background: rgba(5, 5, 8, 0.92); backdrop-filter: blur(4px);

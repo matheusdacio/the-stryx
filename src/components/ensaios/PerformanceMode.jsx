@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef, Fragment } from 'react'
+import { useState, useEffect, useRef, Fragment } from 'react'
 import { collection, doc, onSnapshot, updateDoc, deleteField } from 'firebase/firestore'
 import { db } from '../../firebase/config'
 import { useAuth } from '../../contexts/AuthContext'
@@ -9,6 +9,7 @@ import { acharCifra } from '../../utils/score'
 import { formatData, formatHorario } from '../../utils/data'
 import { musicasComBloco } from '../../utils/blocos'
 import { getYouTubeId } from '../../utils/youtube'
+import { showToast } from '../../utils/toast'
 
 export default function PerformanceMode({ event, onClose }) {
   useFecharComVoltar(onClose)
@@ -66,11 +67,20 @@ export default function PerformanceMode({ event, onClose }) {
   // se o líder editar o evento durante o show, um aviso oferece atualizar
   const [setlistAtivo, setSetlistAtivo] = useState(musicasComBloco(event))
   const [setlistAoVivo, setSetlistAoVivo] = useState(null)
+  // Música atual da banda, compartilhada no próprio evento: quem avança
+  // (na mão ou pelo ouvido na mesa) leva todos os aparelhos junto
+  const [palco, setPalco] = useState(null)
   useEffect(() => {
     return onSnapshot(doc(db, 'ensaios', event.id), (snap) => {
-      if (snap.exists()) setSetlistAoVivo(musicasComBloco({ id: snap.id, ...snap.data() }))
+      if (!snap.exists()) return
+      const dados = snap.data()
+      setSetlistAoVivo(musicasComBloco({ id: snap.id, ...dados }))
+      setPalco(dados.palco || null)
     })
   }, [event.id])
+  // "Só eu": navega sem mexer na tela dos outros (olhar a cifra da
+  // próxima, conferir o tom de outra). Voltar ao vivo retoma a da banda
+  const [seguindo, setSeguindo] = useState(true)
   const repertorioMudou = setlistAoVivo &&
     JSON.stringify(setlistAoVivo.map((s) => s.id)) !== JSON.stringify(setlistAtivo.map((s) => s.id))
   const aplicarAtualizacao = () => {
@@ -85,8 +95,21 @@ export default function PerformanceMode({ event, onClose }) {
 
   // idx restaurado do sessionStorage pode não caber mais (o repertório
   // encolheu desde a última vez) — nunca deixa current vir undefined
-  const idxAtual = Math.max(0, Math.min(idx, setlist.length - 1))
+  const idxLocal = Math.max(0, Math.min(idx, setlist.length - 1))
+  // A posição da banda vale pelo id da música: quem ainda não aplicou uma
+  // edição do repertório tem os índices deslocados
+  let idxDoPalco = null
+  if (palco?.songId) {
+    if (setlist[palco.idx]?.id === palco.songId) idxDoPalco = palco.idx
+    else {
+      const achado = setlist.findIndex((s) => s.id === palco.songId)
+      if (achado >= 0) idxDoPalco = achado
+    }
+  }
+  const aoVivo = seguindo && idxDoPalco !== null
+  const idxAtual = aoVivo ? idxDoPalco : idxLocal
   const current = setlist[idxAtual]
+  const anterior = idxAtual > 0 ? setlist[idxAtual - 1] : null
   const next = setlist[idxAtual + 1] || null
   const cifraAtual = current ? acharCifra(cifras, current.title, current.artist) : null
   const videoId = current ? getYouTubeId(current.videoUrl) : null
@@ -118,8 +141,41 @@ export default function PerformanceMode({ event, onClose }) {
     gravacao.catch(() => alert('Não deu pra salvar agora. Confere a internet e tenta de novo.'))
   }
 
-  const goNext = useCallback(() => setIdx((i) => Math.min(i + 1, setlist.length - 1)), [setlist.length])
-  const goPrev = useCallback(() => setIdx((i) => Math.max(i - 1, 0)), [])
+  // Grava o alvo (a música), não "avança um": dois aparelhos apertando
+  // Próxima juntos no fim da música chegam na mesma, sem pular uma
+  const moverPara = (novoIdx, { anteriorTocando = false, motivo = 'manual' } = {}) => {
+    const alvo = setlist[novoIdx]
+    if (!alvo) return
+    setIdx(novoIdx)
+    if (!seguindo) return
+    updateDoc(doc(db, 'ensaios', event.id), {
+      palco: { songId: alvo.id, idx: novoIdx, anteriorTocando, motivo, em: new Date().toISOString(), por: user.uid },
+    }).catch(() => showToast('Não deu pra levar a banda junto. Confere a internet.'))
+  }
+  // Avançar uma: a anterior pode ainda estar terminando, então o final
+  // dela fica à vista. Voltar ou pular pela lista não tem "anterior tocando"
+  const goNext = () => {
+    if (idxAtual < setlist.length - 1) moverPara(idxAtual + 1, { anteriorTocando: true })
+  }
+  const goPrev = () => {
+    if (idxAtual > 0) moverPara(idxAtual - 1)
+  }
+
+  const alternarSeguir = () => {
+    if (seguindo) setIdx(idxAtual) // o "só eu" começa de onde a banda está
+    setSeguindo(!seguindo)
+  }
+
+  // Final da anterior: até a mesa ouvir que ela acabou (o ouvido limpa o
+  // aviso). Avanço na mão não tem quem ouça, então some sozinho em 45s; o
+  // da mesa tem 3min de folga caso o aparelho que ouve caia no meio
+  const [fimOcultoEm, setFimOcultoEm] = useState(null)
+  const anteriorTocando = aoVivo && palco?.anteriorTocando && fimOcultoEm !== palco.em
+  useEffect(() => {
+    if (!palco?.anteriorTocando) return
+    const t = setTimeout(() => setFimOcultoEm(palco.em), palco.motivo === 'manual' ? 45000 : 180000)
+    return () => clearTimeout(t)
+  }, [palco?.anteriorTocando, palco?.motivo, palco?.em])
 
   // Swipe horizontal em vez de toque simples — a área central é quase a
   // tela inteira, e um toque só (pra acordar a tela, ajeitar o pedestal,
@@ -134,15 +190,19 @@ export default function PerformanceMode({ event, onClose }) {
     else if (delta >= 60) goPrev()
   }
 
-  // Teclado: setas navegam (Esc sai via useFecharComVoltar)
+  // Teclado: setas navegam (Esc sai via useFecharComVoltar). Os handlers
+  // mudam a cada render (dependem da posição da banda), então o listener
+  // lê sempre a versão mais nova por ref em vez de se reinscrever
+  const navRef = useRef({ goNext, goPrev })
+  useEffect(() => { navRef.current = { goNext, goPrev } })
   useEffect(() => {
     const onKey = (e) => {
-      if (e.key === 'ArrowRight' || e.key === ' ') goNext()
-      else if (e.key === 'ArrowLeft') goPrev()
+      if (e.key === 'ArrowRight' || e.key === ' ') navRef.current.goNext()
+      else if (e.key === 'ArrowLeft') navRef.current.goPrev()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [goNext, goPrev])
+  }, [])
 
   // Tenta fullscreen do navegador (melhor no palco); ignora se bloqueado
   useEffect(() => {
@@ -187,6 +247,15 @@ export default function PerformanceMode({ event, onClose }) {
         <button className="perf-progress" onClick={() => setMostrarLista(!mostrarLista)} title="Pular pra outra música">
           {idxAtual + 1} / {setlist.length} <span aria-hidden="true">▾</span>
         </button>
+        <button
+          className={`perf-sync ${seguindo ? 'on' : 'solo'}`}
+          onClick={alternarSeguir}
+          title={seguindo
+            ? 'Ao vivo: avançar aqui leva a banda toda junto. Toque pra navegar só no seu aparelho'
+            : 'Só você: navegar aqui não mexe na tela dos outros. Toque pra voltar pra música da banda'}
+        >
+          {seguindo ? '🔗 Ao vivo' : '👤 Só eu · voltar'}
+        </button>
         <span className="perf-event-name">
           {event.type === 'apresentacao' ? '🎤' : '🎸'} {formatData(event.date, { curta: true })}
           {horarioEvento ? ` · ${horarioEvento}` : ''}
@@ -212,7 +281,7 @@ export default function PerformanceMode({ event, onClose }) {
                 <li>
                   <button
                     className={`perf-lista-item ${i === idxAtual ? 'active' : ''}`}
-                    onClick={(e) => { e.stopPropagation(); setIdx(i); setMostrarLista(false) }}
+                    onClick={(e) => { e.stopPropagation(); moverPara(i); setMostrarLista(false) }}
                   >
                     <span className="perf-lista-pos">{i + 1}</span>
                     {s.title}
@@ -227,7 +296,18 @@ export default function PerformanceMode({ event, onClose }) {
 
       {/* Música atual */}
       <div className="perf-current" onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
-        <p className="perf-now-label">Tocando agora{multiBlocos && ` · ${current.blocoNome}`}</p>
+        {anteriorTocando && anterior?.notes && (
+          <div className="perf-fim-anterior" onClick={(e) => e.stopPropagation()}>
+            <div className="perf-fim-anterior-topo">
+              <span>⏹ Terminando · {anterior.title}</span>
+              <button type="button" aria-label="Esconder o final da anterior" onClick={() => setFimOcultoEm(palco.em)}>✕</button>
+            </div>
+            <p className="perf-fim-anterior-notas">{anterior.notes}</p>
+          </div>
+        )}
+        <p className="perf-now-label">
+          {anteriorTocando ? 'Em seguida' : 'Tocando agora'}{multiBlocos && ` · ${current.blocoNome}`}
+        </p>
         <h1 className="perf-title">{current.title}</h1>
         {current.artist && <p className="perf-artist">{current.artist}</p>}
         {current.cantor && <p className="perf-cantor">🎤 {current.cantor}</p>}
