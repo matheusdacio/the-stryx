@@ -120,6 +120,14 @@ test('mudança feita por fora aparece aqui', async () => {
   await ate(() => perto(app.mesa.valores.get('/ch/01/mix/03/level'), 0.2), 2000, 'ver a mudança')
   assert.equal(app.mesa.mudados.has('/ch/01/mix/03/level'), false)
 })
+test('ajuste que se perdeu no caminho é mandado de novo', async () => {
+  const e = '/ch/11/mix/03/level', usb = sim.usb.bind(sim); let perdidos = 0
+  sim.usb = (l) => { if (l.startsWith(e) && perdidos < 1) { perdidos++; return } usb(l) }
+  await api('ajuste', { fonte: 'ch11', v: 0.1 })
+  await ate(() => perto(sim.estado.get(e), 0.1), 3000, 'mandar de novo'); sim.usb = usb
+  assert.equal(perdidos, 1); assert.ok(perto(app.mesa.valores.get(e), 0.1))
+  await api('ajuste', { fonte: 'ch11', v: 0.375 }); await ate(() => perto(sim.estado.get(e), 0.375), 3000)
+})
 test('Falar tira do PA, abre nos retornos e devolve tudo igual', async () => {
   const antes = new Map(sim.estado)
   assert.equal((await api('falar', { ligado: true })).codigo, 200) // Ana, canal 13

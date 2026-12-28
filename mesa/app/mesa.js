@@ -157,11 +157,9 @@ export class Mesa extends EventEmitter {
     if (!this.endereco || de.address !== this.endereco.host) return
     this.ouvidaEm = Date.now()
     const [v] = m.valores
-    let pedido = false
-    for (const c of this.coletas) {
-      if (c.falta.delete(m.endereco)) { c.lidos.set(m.endereco, v); pedido = true }
-    }
-    if (!pedido && this.lidaEm) this.novidade(m.endereco, v)
+    for (const c of this.coletas) if (c.falta.delete(m.endereco)) c.lidos.set(m.endereco, v)
+    // Resposta ou aviso, tanto faz: se mudou por fora, a tela precisa saber
+    if (this.lidaEm) this.novidade(m.endereco, v)
   }
 
   // Mudou por fora (M-AIR Edit, outro aparelho) ou é a conferência do que
@@ -250,14 +248,16 @@ export class Mesa extends EventEmitter {
       if (!this.naRede || this.alvos.has(endereco)) return
       if (this.fila.length || this.escoando) return this.conferirDepois(endereco, tentativa)
       const lados = this.lados(endereco)
-      const { lidos } = await this.consultar(lados, 6)
       const queria = this.valores.get(endereco)
+      const { lidos } = await this.consultar(lados, 6)
       // O lado que ficou mais longe do pedido
       const real = lados.map((l) => lidos.get(l)).filter((x) => x !== undefined).sort((a, b) => Math.abs(b - queria) - Math.abs(a - queria))[0]
       if (real === undefined || this.conferencias.has(endereco) || this.alvos.has(endereco)) return
       if (Math.abs(real - queria) <= (inteiro(endereco) ? 0 : 0.007)) {
         if (!this.fala?.salvo.has(endereco)) for (const l of lados) if (lidos.has(l)) this.valores.set(l, lidos.get(l))
       } else if (tentativa < 3 && this.escrever(endereco, textoDe(endereco, queria))) {
+        for (const l of lados) this.valores.set(l, queria)
+        this.escritoEm.set(endereco, Date.now())
         this.conferirDepois(endereco, tentativa + 1)
       } else {
         for (const l of lados) this.valores.set(l, real)
