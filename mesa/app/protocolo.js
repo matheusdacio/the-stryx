@@ -31,6 +31,19 @@ const GRAVAVEIS = [
 ]
 export const podeGravar = (endereco) => GRAVAVEIS.some((r) => r.test(endereco))
 
+// ── Canais em par (link) ───────────────────────────────────────────
+// A mesa espelha um lado no outro. Pan e nome são de cada um
+export const elo = (impar) => `/config/chlink/${impar}-${impar + 1}`
+export const PARES = [1, 3, 5, 7, 9, 11, 13, 15]
+const DO_PAR = /^\/(ch|headamp)\/(\d\d)\/(?!config\/|automix\/|mix\/pan$|mix\/\d\d\/pan$)(.+)$/
+// [lado ímpar, lado par] do mesmo ajuste, ou null se ele não se espelha
+export function doisLados(endereco) {
+  const m = DO_PAR.exec(endereco)
+  if (!m || Number(m[2]) > 16) return null
+  const impar = Number(m[2]) - ((Number(m[2]) + 1) % 2)
+  return [impar, impar + 1].map((n) => `/${m[1]}/${dois(n)}/${m[3]}`)
+}
+
 // ── Níveis ──────────────────────────────────────────────────────────
 export const FECHADO = -90
 export function paraDb(v) {
@@ -121,6 +134,7 @@ export const ESSENCIAIS = [
     ...RETORNOS.flatMap((r) => [envio(id, r), pontoDoEnvio(id, r)]),
   ]),
   ...RETORNOS.flatMap((r) => [`/bus/${r}/config/name`, `/bus/${r}/config/color`, volume(r), `/bus/${r}/mix/on`]),
+  ...PARES.map(elo),
 ]
 
 // Cópia mais completa, guardada em arquivo a cada leitura. Não cobre

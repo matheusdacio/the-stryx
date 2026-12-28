@@ -2,7 +2,7 @@
 // aplica o que chega pela "USB" (ponte-falsa.js, em texto, nível em dB)
 import { Buffer } from 'node:buffer'
 import dgram from 'node:dgram'
-import { FONTES, RETORNOS, COMPLETO, abrir, envio, faderDoCanal, montar, paraDb, paraNivel, pontoDoEnvio, volume } from '../protocolo.js'
+import { FONTES, PARES, RETORNOS, COMPLETO, abrir, doisLados, elo, envio, faderDoCanal, montar, paraDb, paraNivel, pontoDoEnvio, volume } from '../protocolo.js'
 
 const NOMES = ['Bumbo', 'Caixa', 'Tom 1', 'Tom 2', 'Over L', 'Over R', 'Surdo', 'Baixo', 'Violao', 'Gtr Base', 'Gtr Solo',
   'Teclado', 'Ana', 'Bia', 'Caio', 'Davi']
@@ -19,6 +19,7 @@ export function estadoInicial() {
     else if (/headamp.*gain$/.test(x)) e.set(x, 32 / 72) // 20 dB
   }
   e.set('/lr/eq/on', 0)
+  for (const n of PARES) e.set(elo(n), n === 5 ? 1 : 0) // os overs andam juntos
   FONTES.forEach((f, i) => {
     e.set(`${f.base}/config/name`, NOMES[i] ?? (f.id === 'aux' ? 'Talkback' : 'Playlist'))
     e.set(`${f.base}/config/color`, i < 7 ? 4 : i < 12 ? 2 : 5)
@@ -45,6 +46,8 @@ export class Simulada {
     this.estado = estadoInicial()
     this.perda = perda
     this.escritas = []
+    this.rajadas = 0
+    this.ultimaDoPar = 0
     this.recebidos = []
     this.muda = false
     this.s = dgram.createSocket('udp4')
@@ -57,7 +60,7 @@ export class Simulada {
       if (m.endereco === '/xinfo') return this.s.send(this.info(), de.port, de.address)
       if (m.valores.length || !this.estado.has(m.endereco)) return
       const v = this.estado.get(m.endereco)
-      const tipo = typeof v === 'string' ? 's' : /color|tap|\/on$|\/lr$|mode|ratio|type|grp|insrc|keysrc/.test(m.endereco) ? 'i' : 'f'
+      const tipo = typeof v === 'string' ? 's' : /color|tap|\/on$|\/lr$|mode|ratio|chlink|type|grp|insrc|keysrc/.test(m.endereco) ? 'i' : 'f'
       this.s.send(montar(m.endereco, v, tipo), de.port, de.address)
     })
     this.pronta = new Promise((ok) => this.s.bind(0, ip, ok))
@@ -104,6 +107,12 @@ export class Simulada {
     else v = Math.round(paraNivel(Number(t)) * 1023) / 1023
     this.estado.set(e, v)
     this.escritas.push([e, v, Date.now()])
+    const l = doisLados(e)
+    if (l && this.estado.get(elo(Number(l[0].split('/')[2])))) {
+      if (Date.now() - this.ultimaDoPar < 15) this.rajadas++
+      this.ultimaDoPar = Date.now()
+      setTimeout(() => this.estado.set(l.find((x) => x !== e), v), 15)
+    }
   }
 
   fechar() { clearInterval(this.medindo); return new Promise((ok) => this.s.close(ok)) }

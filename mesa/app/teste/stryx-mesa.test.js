@@ -248,6 +248,20 @@ test('microfonia: acha o apito e corta só no retorno escolhido', async () => {
   const mudou = [...sim.estado].filter(([e, v]) => antes.get(e) !== v).map(([e]) => e)
   assert.ok(mudou.length > 0 && mudou.every((e) => e.startsWith('/bus/3/eq/')), mudou.join())
 })
+test('canais em par: um fader só, sem rajada, e os dois lados juntos', async () => {
+  const antes = new Map(sim.estado); sim.rajadas = 0
+  const nomes = app.banda.fontes(3).map((f) => f.nome)
+  assert.ok(nomes.includes('Over') && !nomes.includes('Over R'), nomes.join())
+  await api('ajuste', { fonte: 'ch05', v: 0.2 })
+  await ate(() => perto(sim.estado.get('/ch/05/mix/03/level'), 0.2) && perto(sim.estado.get('/ch/06/mix/03/level'), 0.2), 2000, 'os dois lados')
+  await api('comeco'); await ate(() => iguais(antes, sim.estado).length === 0, 4000, 'voltar')
+  await api('mac/gravarCanal', { canal: 5 }); await parada(app.passagem); assert.equal(app.passagem.erro, null)
+  await api('mac/aplicarCanal', { quais: app.passagem.visao().itens.map((i) => i.id) }); await parada(app.passagem)
+  assert.equal(app.passagem.fase, 'pronta', app.passagem.erro)
+  assert.ok(perto(sim.estado.get('/ch/06/preamp/hpf'), sim.estado.get('/ch/05/preamp/hpf')))
+  await api('mac/desfazerCanal', { canal: 5 }); await parada(app.passagem)
+  assert.deepEqual(iguais(antes, sim.estado), []); assert.equal(sim.rajadas, 0)
+})
 test('celular não alcança a parte técnica', async () => {
   for (const a of ['gravarCanal', 'aplicarCanal', 'aplicarCortes', 'medirCaixas']) assert.equal((await api(a, { canal: 1 })).codigo, 404)
 })

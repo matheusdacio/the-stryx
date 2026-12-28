@@ -1,6 +1,6 @@
 # Prompt: mesa MR-18 dentro do The Stryx
 
-> Plano de 28/12/2026, escrito sobre o commit `efce4ce` (branch `claude/mr-18-conexao-mixagem-a6a1d4`). **Aguardando aprovação do Cristiano.**
+> Plano de 28/12/2026, escrito sobre o commit `efce4ce` (branch `claude/mr-18-conexao-mixagem-a6a1d4`). **Aprovado em 28/12.** Etapas 2, 3 e 4 construídas no mesmo dia: ver `mesa/LEIA-ME.md`. Faltam as Etapas 1 e 5 e a prova com a banda.
 > Dá para colar inteiro numa sessão nova do Claude Code aberta neste projeto. Execute uma etapa por vez.
 
 ## Objetivo
@@ -34,6 +34,9 @@ Fonte do que é "manual": manual da linha X AIR da Behringer, irmã da MR-18. Co
 | Wifi Client: a mesa entra numa rede Wi-Fi existente, 2,4 GHz, WEP/WPA/WPA2 | manual |
 | Qualquer aparelho na mesma rede pode controlar a mesa | manual |
 | 6 auxiliares para retorno | manual |
+| A mesa **não responde a broadcast**, só a pergunta direta | testado em 28/12 |
+| Com o fader do canal fechado, o envio no ponto 3 (PRE) continua chegando ao retorno | medido em 28/12 |
+| Overs (5 e 6) são par: um lado espelha o outro. Vários ajustes em menos de 60 ms fazem o par oscilar por segundos | medido em 28/12, com o M-AIR Edit aberto |
 
 Texto aceito pela USB, conferido pela rede em 28/12 no canal 4. 61 ajustes seguidos foram aplicados em 0,67 s, e os 1.013 valores voltaram iguais no fim.
 
@@ -213,7 +216,7 @@ Por ordem de valor sobre esforço. Cada uma é independente e só entra com o ok
 | Ideia | O que faz | Tamanho | A confirmar |
 |---|---|---|---|
 | **Gravar o ensaio por música** | grava os 18 canais separados pela USB (perto de 9 GB por hora) e corta por música; dá para remixar depois | M | espaço no Mac |
-| **Click só no fone** | o metrônomo do app sai por um canal da mesa que só vai ao retorno do batera | M | saída de áudio do Chrome para a MR18 |
+| **Click só no fone** | sai por um canal que só vai ao retorno do batera; ele mesmo dispara e para, num pedal ou no celular; o BPM e a próxima música vêm do modo palco | M | saída de áudio do Chrome para a MR18 |
 | **Modo palco junto sem internet** | a música atual passa pelo Mac, em vez do Firebase | M | copiar o evento para o Mac antes de sair |
 | **Delay no tempo da música** | ajusta o tempo do delay pelo BPM ao trocar de música | P | endereço do efeito |
 | **Ajustes por música** | mutar microfone sem uso, subir a guitarra no solo | G | só depois de meses estáveis: erra na frente do público |

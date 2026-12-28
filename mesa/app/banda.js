@@ -2,7 +2,7 @@
 // nada disso vai pra internet
 import { readFileSync, writeFileSync, renameSync } from 'node:fs'
 import { join } from 'node:path'
-import { FONTES, RETORNOS, envio, paraNivel, volume } from './protocolo.js'
+import { FONTES, RETORNOS, elo, envio, paraNivel, volume } from './protocolo.js'
 
 const PADRAO = { aparelhos: {}, retornos: {}, salvos: {}, nivelDaFala: paraNivel(-10) }
 const simples = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase()
@@ -40,6 +40,21 @@ export class Banda {
   nomeDoRetorno(r) { return this.mesa.valores.get(`/bus/${r}/config/name`) || `Retorno ${r}` }
   nomeDaFonte(f) { return this.mesa.valores.get(`${f.base}/config/name`) || '' }
 
+  // Canais em par viram um só: "Over L" e "Over R" → "Over"
+  segundoDoPar(f) {
+    const n = f.id.startsWith('ch') ? Number(f.id.slice(2)) : 1
+    return n % 2 === 0 && Boolean(this.mesa.valores.get(elo(n - 1)))
+  }
+  nomeDoPar(f) {
+    const nome = this.nomeDaFonte(f), n = f.id.startsWith('ch') ? Number(f.id.slice(2)) : 0
+    if (n % 2 === 0 || !this.mesa.valores.get(elo(n))) return nome
+    const outro = this.nomeDaFonte(FONTES[n])
+    let i = 0
+    while (i < nome.length && nome[i] === outro[i]) i++
+    const comum = nome.slice(0, i).trim()
+    return comum.length >= 3 ? comum : [nome, outro].filter(Boolean).join(' + ')
+  }
+
   // Canal de voz da pessoa: o que o técnico escolheu, ou o de mesmo nome
   canalDeVoz(r) {
     const escolhido = this.dados.retornos[r]?.voz
@@ -61,7 +76,7 @@ export class Banda {
 
   fontes(r) {
     const eu = this.canalDeVoz(r)
-    return FONTES.map((f) => ({ ...f, nome: this.nomeDaFonte(f) })).filter((f) => f.nome).map((f) => {
+    return FONTES.filter((f) => !this.segundoDoPar(f)).map((f) => ({ ...f, nome: this.nomeDoPar(f) })).filter((f) => f.nome).map((f) => {
       const e = envio(f.id, r)
       return {
         id: f.id, nome: f.nome, cor: this.mesa.valores.get(`${f.base}/config/color`) ?? 7,

@@ -3,7 +3,7 @@
 // O volume de ninguém muda: mexeu no ganho, compensa no fader e nos envios
 import { EventEmitter } from 'node:events'
 import { TIPOS, ganhoCerto, medir, percentil, tipoPeloNome, trechoForte } from './analise.js'
-import { FONTES, paraDb, paraNivel } from './protocolo.js'
+import { FONTES, elo, paraDb, paraNivel } from './protocolo.js'
 import { RAZOES, bruto, real } from './regulagem.js'
 
 const SEGUNDOS = 20
@@ -241,7 +241,9 @@ export class Passagem extends EventEmitter {
       pico: this.medida && Math.round(this.medida.forte), avisos: this.proposta?.avisos || [], repetir: Boolean(this.proposta?.repetir),
       itens: this.proposta?.itens.map(({ id, nome, antes, depois, porque, detalhe }) => ({ id, nome, antes, depois, porque, detalhe })) || [],
       tipos: Object.entries(TIPOS).map(([id, t]) => [id, t.nome]),
-      canais: FONTES.filter((f) => f.id.startsWith('ch')).map((_, i) => ({ n: i + 1, nome: this.nome(i + 1), tipo: this.tipo(i + 1), feito: this.feitos[i + 1]?.itens || null })),
+      // Em par, o segundo canal acompanha o primeiro
+      canais: FONTES.filter((f) => f.id.startsWith('ch')).map((_, i) => ({ n: i + 1, nome: this.nome(i + 1), tipo: this.tipo(i + 1), feito: this.feitos[i + 1]?.itens || null, par: Boolean(this.mesa.valores.get(elo(i + 1))) }))
+        .filter((c) => c.n % 2 || !this.mesa.valores.get(elo(c.n - 1))),
     }
   }
 }

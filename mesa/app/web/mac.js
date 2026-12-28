@@ -119,7 +119,7 @@ function telaDaPassagem(v) {
   return [el('div', { class: 'colunas passagem' },
     el('section', { class: 'cartao' }, el('h2', {}, 'Canais'),
       el('div', { class: 'canais' }, p.canais.map((c) => el('div', { class: `canal ${c.n === p.canal ? 'atual' : ''}` },
-        el('button', { type: 'button', class: 'btn pequeno', disabled: ocupada || parado, title: c.feito ? c.feito.join('\n') : null, onclick: () => gravar(c.n) }, `${c.n} ${c.nome}`, c.feito ? ' ✓' : ''),
+        el('button', { type: 'button', class: 'btn pequeno', disabled: ocupada || parado, title: c.feito ? c.feito.join('\n') : null, onclick: () => gravar(c.n) }, `${c.n}${c.par ? ` e ${c.n + 1}` : ''} ${c.nome}`, c.feito ? ' ✓' : ''),
         escolha(`Instrumento do canal ${c.n}`, c.tipo, p.tipos, (x) => fazer('tipoDoCanal', { canal: c.n, tipo: x })))))),
     el('section', { class: 'cartao' }, ...(p.erro ? [el('p', { class: 'faixa', role: 'alert' }, p.erro)] : []),
       ...(!v.rede ? [el('p', { class: 'faixa' }, 'A passagem de som precisa da mesa na rede.')] : []), ...painel,
