@@ -52,11 +52,11 @@ Mudou para casar com o multicabo de 8 vias da bateria. Cada canal levou junto no
 
 | 1 | 2 | 3 | 4 | 5 e 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 a 16 |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| Bumbo | Caixa | Tom 1 | Tom 2 | Overs (48V) | Surdo | Baixo | Violao | Gtr Base | Gtr Solo | Teclado | Cristiano, Marcio, Marcos, Matheus |
+| Bumbo | Caixa | Tom 1 | Tom 2 | Overs (48V) | Surdo | Baixo | Violao | Gtr Base | Gtr Solo | Teclado | Matheus, Marcio, Marcos, Cristiano |
 
 O que este plano diz sobre "canal 1" ou "canal 4" em testes anteriores vale para a ordem antiga. A cena interna "Banda Attus" ainda tem a ordem antiga.
 
-**Cores por família:** bateria azul (4), instrumentos e teclado verde (2), vozes amarelo (3), retornos magenta (5), efeitos branco (7), Playlist ciano (6), Main e Talkback vermelho (1). O Playlist é o retorno do efeito 4 com entrada USB: é por ele que sai a música do Mac. Pela USB a cor vai como número. O Stryx Mesa usa as mesmas.
+**Cores por família:** bateria azul (4), instrumentos e teclado verde (2), vozes amarelo (3), menos Cristiano (16), que é vermelho por servir também de talkback, retornos magenta (5), efeitos branco (7), Playlist ciano (6), Main e Talkback vermelho (1). O Playlist é o retorno do efeito 4 com entrada USB: é por ele que sai a música do Mac. Pela USB a cor vai como número. O Stryx Mesa usa as mesmas.
 
 **Grupos (DCA) a arrumar:** caixa e overs estão no grupo "Instrumentos", e não em "Bateria"; as vozes e o teclado estão no grupo 4, sem nome, e o grupo "Voz" não controla ninguém. Ao corrigir, compensar os volumes para o som não mudar.
 
