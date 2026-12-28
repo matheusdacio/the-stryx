@@ -58,9 +58,18 @@ O que este plano diz sobre "canal 1" ou "canal 4" em testes anteriores vale para
 
 **Cores por família:** bateria azul (4), instrumentos e teclado verde (2), vozes magenta (5), retornos ciano (6), efeitos branco (7), Playlist amarelo (3), Main e Talkback vermelho (1). O Playlist é o retorno do efeito 4 com entrada USB: é por ele que sai a música do Mac. Pela USB a cor vai como número. O Stryx Mesa usa as mesmas.
 
-**Talkback do Cristiano:** ele quer um interruptor que mande o microfone ora para o canal 16, ora para a entrada 18. A 17/18 é de linha, sem pré, e o microfone dele usa 42,5 dB de ganho: provavelmente vai chegar baixo demais. Alternativa no Stryx Mesa: botão ou pedal "Falar", que abre o canal 16 nos retornos e o fecha no PA enquanto estiver apertado.
+**Talkback do Cristiano:** ele quer um interruptor que mande o microfone ora para o canal 16, ora para a entrada 18. A 17/18 é de linha, e o microfone dele usa 42,5 dB de ganho no canal 16: pode chegar baixo demais. Na leitura, a 17 está com o ganho no máximo e a 18 não. Medir antes de comprar o interruptor. Alternativa no Stryx Mesa: botão ou pedal "Falar", que abre o canal 16 nos retornos e o fecha no PA enquanto estiver apertado.
 
-**Grupos (DCA) a arrumar:** caixa e overs estão no grupo "Instrumentos", e não em "Bateria"; as vozes e o teclado estão no grupo 4, sem nome, e o grupo "Voz" não controla ninguém. Ao corrigir, compensar os volumes para o som não mudar.
+**Grupos, refeitos em 28/12 sem mudar o volume de ninguém:**
+
+| Família | Canais | Grupo de volume (DCA) | Grupo de mudo |
+|---|---|---|---|
+| Bateria | 1 a 7 | 1 | 3 |
+| Instrumentos | 8 a 12 | 2, em +3,8 dB | 1 |
+| Voz | 13 a 16 | 3 | 2 |
+| Todos | 1 a 16 | nenhum | 4 |
+
+O grupo de volume 4 ficou livre. O Talkback fica fora de todos.
 
 ## Como o app chega na mesa
 
