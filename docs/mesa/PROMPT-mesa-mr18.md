@@ -176,6 +176,9 @@ Pedido do Cristiano em 28/12: sair de casa com ganho, corte e compressor prontos
 
 - **E4-7. Medidos em casa:** violão, baixo e microfones de voz, um por vez, no mesmo canal que usam no estúdio. 30 segundos tocando ou cantando no trecho mais forte. Ganho para o pico ficar entre -12 e -10 dBFS; a folga cobre quem toca mais forte com a banda.
 - **E4-8. Compressor dos medidos:** depois do ganho, porque o threshold depende dele. Calcular na gravação o threshold que reduz de 3 a 6 dB nos trechos fortes.
+  - Medir a redução na própria mesa, não por simulação: tocar a gravação no canal USB com `preamp/rtnsw ON`, ler `/meters/6` (0 a 15 gate, 16 a 31 compressor) e voltar para `OFF`. No baixo, a simulação deu o triplo do real.
+  - Comparar antes e depois sempre com o volume igualado.
+  - **Baixo, feito em 28/12:** ganho mantido em 20 dB (pico em -10,8 dBFS); compressor -31 → -22 dB, release 18 → 120 ms, ganho de saída +6 → +1 dB; corte ligado em 30 Hz. Ficou uns 3 dB mais baixo que antes: conferir no estúdio.
 - **E4-9. O que já existe manda.** A mesa já tem ganho, EQ e compressor feitos pela banda. Comparar com a tabela e propor só as diferenças que valem a pena, canal por canal, com antes e depois. Nunca aplicar a tabela inteira.
 - **E4-10. Cena "Base casa"** salva em arquivo no M-AIR Edit, à parte da cena original.
 
