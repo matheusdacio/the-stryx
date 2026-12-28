@@ -432,11 +432,18 @@ export class Mesa extends EventEmitter {
 
   async medidor(n, ms) {
     const quadros = []
-    const pegar = (v) => quadros.push(v)
+    let ultimo = 0
+    const pegar = (v) => { quadros.push(v); ultimo = Date.now() }
     const assinar = () => this.endereco && this.rede.send(montar('/meters', `/meters/${n}`, 's'), this.endereco.porta, this.endereco.host, () => {})
     this.on(`/meters/${n}`, pegar)
     assinar()
-    const renovar = setInterval(assinar, 5000)
+    // O Wi-Fi pode perder o pedido: repete até chegar, e renova antes de vencer
+    let pedido = Date.now()
+    const renovar = setInterval(() => {
+      if (Date.now() - ultimo < 150 && Date.now() - pedido < 5000) return
+      pedido = Date.now()
+      assinar()
+    }, 60)
     await new Promise((ok) => setTimeout(ok, ms))
     clearInterval(renovar)
     this.off(`/meters/${n}`, pegar)
