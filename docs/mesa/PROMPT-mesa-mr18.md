@@ -46,6 +46,18 @@ Texto aceito pela USB, conferido pela rede em 28/12 no canal 4. 61 ajustes segui
 | Ganho do EQ | dB: `/ch/04/eq/1/g -3` |
 | Nome | `/ch/04/config/name Teste` |
 
+### Ordem dos canais, desde 28/12
+
+Mudou para casar com o multicabo de 8 vias da bateria. Cada canal levou junto nome, cor, ganho, corte, gate, EQ, compressor, volume, pan, grupos e envios.
+
+| 1 | 2 | 3 | 4 | 5 e 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 a 16 |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| Bumbo | Caixa | Tom 1 | Tom 2 | Overs (48V) | Surdo | Baixo | Violao | Gtr Base | Gtr Solo | Teclado | Cristiano, Marcio, Marcos, Matheus |
+
+O que este plano diz sobre "canal 1" ou "canal 4" em testes anteriores vale para a ordem antiga. A cena interna "Banda Attus" ainda tem a ordem antiga.
+
+**Grupos (DCA) a arrumar:** caixa e overs estão no grupo "Instrumentos", e não em "Bateria"; as vozes e o teclado estão no grupo 4, sem nome, e o grupo "Voz" não controla ninguém. Ao corrigir, compensar os volumes para o som não mudar.
+
 ## Como o app chega na mesa
 
 **Tudo funciona sem internet** (pedido do Cristiano em 28/12). Um programa no Mac, o **Stryx Mesa**, faz a ligação:
