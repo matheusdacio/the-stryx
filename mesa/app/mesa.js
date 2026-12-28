@@ -25,17 +25,22 @@ export function proximoPasso(atual, alvo, ms = PASSO_MS) {
   return Math.min(alvo, paraNivel(teto))
 }
 
-function alvosDaRede() {
-  const alvos = ['192.168.1.1'] // a mesa no Wi-Fi dela mesma
-  for (const redes of Object.values(networkInterfaces())) {
-    for (const r of redes || []) {
-      if (r.family !== 'IPv4' || r.internal) continue
-      const ip = r.address.split('.').map(Number)
-      const m = r.netmask.split('.').map(Number)
-      alvos.unshift(ip.map((n, i) => (n & m[i]) | (~m[i] & 255)).join('.'))
+// A MR-18 não responde ao chamado geral da rede (testado em 28/12/2026), só a
+// pergunta direta. Então pergunta a cada endereço da rede do Mac
+export function alvosDaRede(redes = networkInterfaces()) {
+  const hosts = new Set(['192.168.1.1']) // a mesa no Wi-Fi dela mesma
+  const numero = (ip) => ip.split('.').reduce((n, p) => n * 256 + Number(p), 0)
+  for (const r of Object.values(redes).flat()) {
+    if (!r || r.family !== 'IPv4' || r.internal) continue
+    const tamanho = 2 ** 32 - numero(r.netmask)
+    if (tamanho > 1024 || tamanho < 4) continue // rede grande demais não é a do roteador; ponto a ponto é VPN
+    const base = Math.floor(numero(r.address) / tamanho) * tamanho
+    for (let n = base + 1; n < base + tamanho - 1; n++) {
+      const ip = [n >>> 24, (n >>> 16) & 255, (n >>> 8) & 255, n & 255].join('.')
+      if (ip !== r.address) hosts.add(ip)
     }
   }
-  return alvos.map((host) => ({ host, porta: PORTA }))
+  return [...hosts].map((host) => ({ host, porta: PORTA }))
 }
 
 export class Mesa extends EventEmitter {
@@ -63,7 +68,7 @@ export class Mesa extends EventEmitter {
     this.rede = dgram.createSocket('udp4')
     this.rede.on('error', () => {})
     this.rede.on('message', (m, de) => this.receber(m, de))
-    this.rede.bind(0, () => { try { this.rede.setBroadcast(true) } catch { /* sem rede agora */ } ; this.procurar() })
+    this.rede.bind(0, () => this.procurar())
 
     usb.on('mudou', (ligada) => {
       if (ligada && this.fala) this.soltar() // o cabo voltou no meio de uma fala

@@ -8,7 +8,7 @@ import { join } from 'node:path'
 import process from 'node:process'
 import { after, before, test } from 'node:test'
 import { fileURLToPath } from 'node:url'
-import { proximoPasso } from '../mesa.js'
+import { alvosDaRede, proximoPasso } from '../mesa.js'
 import * as p from '../protocolo.js'
 import { iniciar } from '../servidor.js'
 import { Simulada } from './simulada.js'
@@ -64,6 +64,12 @@ test('subir é suave e descer é na hora', () => {
   assert.equal(proximoPasso(0.9, 0.1), 0.1)
   assert.ok(perto(p.paraDb(proximoPasso(0, 0.75)), -30, 1e-6))
   assert.ok(perto(p.paraDb(proximoPasso(0.5, 0.75)), -9.4, 1e-6))
+})
+test('procura a mesa em todos os endereços da rede, e só nela', () => {
+  const r = alvosDaRede({ en0: [{ family: 'IPv4', address: '192.168.16.116', netmask: '255.255.255.0', internal: false }],
+    lo0: [{ family: 'IPv4', address: '127.0.0.1', netmask: '255.0.0.0', internal: true }],
+    vpn: [{ family: 'IPv4', address: '10.0.41.58', netmask: '255.0.0.0', internal: false }] }).map((a) => a.host)
+  assert.equal(r.length, 254); assert.ok(r.includes('192.168.16.50') && r.includes('192.168.1.1') && !r.includes('192.168.16.116'))
 })
 test('ligar e ler não muda nada na mesa', () => {
   assert.equal(sim.escritas.length, 0)
