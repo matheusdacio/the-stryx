@@ -24,7 +24,7 @@ Fonte do que é "manual": manual da linha X AIR da Behringer, irmã da MR-18. Co
 | Fato | Origem |
 |---|---|
 | Pela USB o Mac vê 18 entradas, 18 saídas e uma porta MIDI | testado em 28/12 |
-| **A USB grava:** `F0 00 20 32 32 /ch/04/mix/fader -60 F7`, com o nível **em dB no texto**. A mesa aplica | testado no fader do canal 4, firmware 1.25 |
+| **A USB grava:** `F0 00 20 32 32 /ch/04/mix/fader -60 F7`, com o nível **em dB no texto**. A mesa aplica | testado no canal 4, firmware 1.25 |
 | A USB avisa mudança por CC: canal MIDI 1 fader, 2 mudo, 3 pan; CC 0 a 15 = canais 1 a 16, 21 a 26 = retornos, 31 = Main | testado nos faders dos canais 1, 2 e 4; o resto é do guia de MIDI da XR18 |
 | **A USB não responde a perguntas**, nem depois de reiniciar | testado em 28/12 |
 | Pelo Wi-Fi da própria mesa, 1.013 ajustes lidos em 16 s | testado em 28/12 |
@@ -35,7 +35,16 @@ Fonte do que é "manual": manual da linha X AIR da Behringer, irmã da MR-18. Co
 | Qualquer aparelho na mesma rede pode controlar a mesa | manual |
 | 6 auxiliares para retorno | manual |
 
-Falta confirmar se a USB grava também envio de retorno, ganho, corte e compressor, e em que formato de texto.
+Texto aceito pela USB, conferido pela rede em 28/12 no canal 4. 61 ajustes seguidos foram aplicados em 0,67 s, e os 1.013 valores voltaram iguais no fim.
+
+| Ajuste | Texto enviado |
+|---|---|
+| Envio para retorno, fader, ganho | dB: `/ch/04/mix/02/level -35.5`, `/headamp/04/gain 20` |
+| Liga e desliga (canal, corte, compressor) | `OFF` testado; `ON` ainda não |
+| Corte de graves e frequência do EQ | Hz: `/ch/04/preamp/hpf 100`, `/ch/04/eq/1/f 200` |
+| Compressor | dB, razão e ms: `dyn/thr -20`, `dyn/ratio 2.5`, `dyn/attack 25`, `dyn/release 120`, `dyn/mgain 0` |
+| Ganho do EQ | dB: `/ch/04/eq/1/g -3` |
+| Nome | `/ch/04/config/name Teste` |
 
 ## Como o app chega na mesa
 
@@ -53,7 +62,7 @@ celular (app, logado) → Firebase → aba do app no Mac → mesa
 
 Decisão do Cristiano: o app não pode sobrescrever o que já foi feito na mesa. Como a USB não informa os valores atuais, a leitura é pelo Wi-Fi da própria mesa, que é o mesmo em qualquer lugar:
 
-1. O Mac entra no Wi-Fi `MR18-...`, com a chave em Access Point.
+1. O Mac entra no Wi-Fi `MR18-...`, com a chave em Access Point. Se a mesa já estiver na mesma rede do Mac (Wifi Client), este passo e o 3 não são necessários.
 2. Um script do repo lê tudo e salva um arquivo. Só leitura.
 3. O Mac volta para a internet, e o app carrega o arquivo.
 
@@ -78,11 +87,10 @@ Regras que valem para todas as etapas:
 
 ## Etapa 0: teste em casa
 
-Feito em 28/12: OSC ligado na USB em Setup > Audio/MIDI (`USB Rx`, `USB Tx`, `USB/OSC`), gravação e aviso de fader pela USB, leitura completa pelo Wi-Fi da mesa.
+Feito em 28/12: OSC ligado na USB em Setup > Audio/MIDI (`USB Rx`, `USB Tx`, `USB/OSC`), gravação e aviso de fader pela USB, leitura completa pelo Wi-Fi, e gravação pela USB de envio, ganho, corte, compressor, EQ, mudo e nome.
 
 Falta:
 
-- **T3.** Com o ok do Cristiano, gravar pela USB **só no canal 4** (Gtr Solo, fader fechado): envio, ganho, corte, compressor, EQ e nome. Conferir pelo Wi-Fi, devolver cada valor e comparar os 1.013 ajustes de antes e depois.
 - **T5.** No Chrome, abrir o chip 👂 Mesa e contar os canais que aparecem. Podem ser só 2.
 - **T6.** Tocar uma música do celular num canal e ver o modo palco avançar sozinho.
 
@@ -103,7 +111,7 @@ Todo teste com som começa com o fone fora do ouvido.
 
 - **E2-1. `src/mesa/protocolo.js`**, lógica pura: endereços, conversão dB ⇄ 0..1, texto do SysEx e leitura dos CC. Testar com `node`, como em `fimDeMusica.js`.
 - **E2-2. `src/mesa/conexao.js`**: `gravar(endereco, dB)`, `aoMudar(fn)`, `estado`. Usa `navigator.requestMIDIAccess({ sysex: true })` e a porta com "MR18" no nome.
-- **E2-2b. `mesa/sincronizar/`**: script em Node, sem dependência, que espera a mesa em 192.168.1.1:10024, lê a lista de endereços e salva `mesa-AAAA-MM-DD.json` fora do repo. No app, botão "Sincronizar com a mesa" escolhe esse arquivo.
+- **E2-2b. `mesa/sincronizar/`**: script em Node, sem dependência, que procura a mesa na rede em que o Mac estiver (broadcast de `/xinfo` na porta 10024, mais 192.168.1.1 no Wi-Fi dela), lê a lista de endereços e salva `mesa-AAAA-MM-DD.json` fora do repo. No app, botão "Sincronizar com a mesa" escolhe esse arquivo.
 - **E2-3. Lista fechada do que o app pode gravar:** envio de canal para retorno e volume do retorno. Ganho, phantom, Main e roteamento ficam fora, mesmo que alguém peça pelo Firestore.
 - **E2-4. Backup:** o arquivo da sincronização é o backup. O botão "Voltar ao começo do ensaio" devolve só o que o app mudou.
 - **E2-5. Painel da mesa** no Mac: conectada ou não, último pedido aplicado, quem está em qual retorno.
