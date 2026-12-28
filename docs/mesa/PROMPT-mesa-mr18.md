@@ -156,7 +156,31 @@ Ferramenta de terminal em `mesa/medicao/`, fora do app. Independe das Etapas 1 a
 - **E4-5. Microfonia:** achar o pico estreito que cresce e sugerir o corte só ali.
 - **E4-6.** Testar em casa com o microfone do Mac e um arquivo de som conhecido.
 
-O Claude propõe, o Cristiano aprova, o Claude aplica e guarda o valor anterior. O Main só muda por esse caminho, nunca pelo app.
+### Base do som, feita em casa
+
+Pedido do Cristiano em 28/12: sair de casa com ganho, corte e compressor prontos, e no estúdio só ajustar.
+
+- **E4-7. Medidos em casa:** violão, baixo e microfones de voz, um por vez, no mesmo canal que usam no estúdio. 30 segundos tocando ou cantando no trecho mais forte. Ganho para o pico ficar entre -12 e -10 dBFS; a folga cobre quem toca mais forte com a banda.
+- **E4-8. Compressor dos medidos:** depois do ganho, porque o threshold depende dele. Calcular na gravação o threshold que reduz de 3 a 6 dB nos trechos fortes.
+- **E4-9. Sem medir:** os demais canais recebem corte e compressor da tabela, com o compressor **desligado** até o ganho ser acertado no estúdio.
+- **E4-10. Cena "Base casa"** salva em arquivo no M-AIR Edit, à parte do backup da Etapa 0.
+
+| Canal | Corte de graves | Compressor (razão, ataque, release) | Medido em casa |
+|---|---|---|---|
+| Voz | 100 Hz | 3:1, 10 ms, 120 ms | sim |
+| Violão | 90 Hz | 2,5:1, 20 ms, 150 ms | sim |
+| Baixo | 35 Hz | 4:1, 25 ms, 120 ms | sim |
+| Guitarra | 90 Hz | sem | não |
+| Bumbo | 30 Hz | 4:1, 25 ms, 100 ms | não |
+| Caixa | 90 Hz | 3:1, 10 ms, 100 ms | não |
+| Tons | 60 Hz | sem | não |
+| Overs | 250 Hz | sem | não |
+
+São pontos de partida, não regra. Gate, EQ fino, efeitos e retornos ficam para o estúdio: dependem do vazamento entre microfones e da sala.
+
+### Aplicação
+
+O Claude propõe, o Cristiano aprova, o Claude aplica e guarda o valor anterior. Sem controle pela USB ou pela rede, ele diz os valores e o Cristiano põe no M-AIR Edit. O Main só muda por esse caminho, nunca pelo app.
 
 ## Etapa 5: o que seria legal
 
@@ -177,7 +201,7 @@ Por ordem de valor sobre esforço. Cada uma é independente e só entra com o ok
 2. Caminho B: Mac no Wi-Fi do roteador, iPhone no cabo e a ponte rodando.
 3. Em Ajustes > Som, tirar os efeitos sonoros do Mac da MR18.
 4. Abrir o modo palco no Chrome do Mac e deixar a aba à vista. Conferir "mesa conectada" e o backup.
-5. Ganho de cada canal.
+5. Carregar a cena "Base casa". Acertar o ganho dos canais não medidos, conferir o dos medidos com a banda tocando e ligar os compressores que faltam.
 6. Over no lugar do público, com o canal fora do Main e dos retornos. Ruído rosa começando baixo.
 7. Microfonia, PA e depois os retornos.
 8. Cada músico ajusta o próprio retorno no celular.
@@ -209,7 +233,7 @@ Não confirmados: pan do envio, snapshots da mesa, parâmetros de efeito e o for
 - Todos os aparelhos andam juntos no modo palco.
 - O avanço é na reta final, pela duração, mostrando as Observações que já existem.
 - O retorno fica no The Stryx, sem software de terceiros.
-- Tudo é preparado e testado em casa antes do estúdio.
+- Tudo é preparado e testado em casa antes do estúdio, inclusive ganho, corte e compressor do que dá para ligar.
 
 ## Regras de trabalho
 
