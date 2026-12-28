@@ -1,0 +1,25 @@
+// Abre o Stryx Mesa com uma mesa de mentira, pra mexer nas telas sem a
+// MR-18:  node mesa/app/teste/demo.js
+import dgram from 'node:dgram'
+import { execFileSync } from 'node:child_process'
+import { mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import process from 'node:process'
+import { fileURLToPath } from 'node:url'
+import { compilarPonte, iniciar } from '../servidor.js'
+import { Simulada } from './simulada.js'
+
+const sim = new Simulada()
+await sim.pronta
+const usb = dgram.createSocket('udp4')
+usb.on('message', (m) => { if (m.toString() !== 'oi') sim.usb(m.toString()) })
+await new Promise((ok) => usb.bind(0, '127.0.0.1', ok))
+const pasta = mkdtempSync(join(tmpdir(), 'stryx-demo-'))
+const ponte = compilarPonte(pasta)
+const app = await iniciar({
+  porta: Number(process.env.STRYX_PORTA) || 4748, pasta, alvos: [{ host: '127.0.0.1', porta: sim.porta }],
+  comandoUsb: [process.execPath, fileURLToPath(new URL('./ponte-falsa.js', import.meta.url)), String(usb.address().port)],
+  desenharQr: (t) => execFileSync(ponte, ['qr', t], { encoding: 'utf8' }).trim().split('\n'),
+})
+console.log(`Demonstração em http://localhost:${app.porta}/mac (celular: http://localhost:${app.porta}/)`)

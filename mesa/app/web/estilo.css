@@ -1,0 +1,85 @@
+/* Mesmas cores do The Stryx (src/index.css) */
+:root {
+  --bg: #0a0a0d; --surface: #131318; --surface2: #1c1c24; --border: #26262f; --border-strong: #35353f;
+  --red: #e63946; --red-dark: #c1121f; --yellow: #f59e0b; --green: #10b981; --accent: #6366f1;
+  --text: #f2f2f5; --text-muted: #9b9ba8; --radius: 10px;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; margin: 0; }
+[hidden] { display: none !important; }
+body {
+  background: radial-gradient(900px 400px at 50% -10%, rgba(230, 57, 70, 0.1), transparent 60%) var(--bg);
+  color: var(--text); font-family: 'Inter', system-ui, -apple-system, sans-serif; line-height: 1.4;
+  min-height: 100dvh; -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent;
+}
+button, select, input { font: inherit; color: inherit; }
+button { cursor: pointer; }
+button:disabled { opacity: 0.4; cursor: default; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.btn {
+  min-height: 44px; padding: 10px 16px; border-radius: var(--radius); font-weight: 700;
+  background: var(--surface); border: 1px solid var(--border-strong);
+}
+.btn.principal { background: linear-gradient(135deg, var(--red), var(--red-dark)); border-color: transparent; color: #fff; }
+.btn.pequeno { min-height: 36px; padding: 6px 12px; font-size: 0.85rem; }
+.linha { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.sub { color: var(--text-muted); font-size: 0.88rem; }
+.faixa { padding: 10px 14px; border-radius: var(--radius); border: 1px solid var(--yellow); background: rgba(245, 158, 11, 0.12); font-size: 0.92rem; }
+.faixa.fala { border-color: var(--red); background: rgba(230, 57, 70, 0.14); }
+.titulo { font-size: 1.35rem; font-weight: 800; }
+.familia { font-size: 0.75rem; font-weight: 700; text-transform: uppercase; letter-spacing: 1px; color: var(--text-muted); margin-top: 8px; }
+
+/* ── Celular ── */
+.celular { max-width: 560px; margin: 0 auto; padding: 16px 14px calc(120px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 12px; }
+.topo { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.sinal { display: inline-flex; align-items: center; gap: 6px; font-size: 0.85rem; color: var(--text-muted); white-space: nowrap; }
+.sinal::before { content: ''; width: 9px; height: 9px; border-radius: 50%; background: var(--yellow); }
+.sinal.ok::before { background: var(--green); }
+.escolha { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.escolha .btn { min-height: 64px; font-size: 1.05rem; }
+
+/* O fader anda pelo arrasto, não pelo toque: encostar o dedo não pula o volume */
+.fader {
+  position: relative; display: grid; grid-template-columns: 44px 1fr 44px; align-items: stretch; min-height: 58px;
+  border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); overflow: hidden;
+}
+.fader.eu { border-color: var(--cor); }
+.fader.volume { min-height: 76px; }
+.fader > button { background: var(--surface2); border: 0; font-size: 1.4rem; font-weight: 700; color: var(--text-muted); touch-action: manipulation; }
+.fader .pista { position: relative; touch-action: pan-y; user-select: none; -webkit-user-select: none; cursor: ew-resize; outline-offset: -3px; }
+.fader .cheio { position: absolute; inset: 0 auto 0 0; background: var(--cor); opacity: 0.32; border-right: 3px solid var(--cor); }
+.fader .teto { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--border-strong); }
+.fader .texto { position: relative; display: flex; justify-content: space-between; align-items: center; gap: 8px; height: 100%; padding: 0 12px; pointer-events: none; font-weight: 600; }
+.fader .db { font-variant-numeric: tabular-nums; font-weight: 500; font-size: 0.92rem; color: var(--text-muted); white-space: nowrap; }
+.fader.arrastando .db { color: var(--text); }
+.travada .fader { opacity: 0.45; }
+
+.rodape {
+  position: fixed; inset: auto 0 0; padding: 12px 14px calc(12px + env(safe-area-inset-bottom));
+  background: linear-gradient(transparent, var(--bg) 30%);
+}
+.falar {
+  display: block; width: 100%; max-width: 532px; margin: 0 auto; min-height: 72px; border-radius: 16px; border: 2px solid var(--red);
+  background: var(--surface); font-size: 1.15rem; font-weight: 800; touch-action: none;
+  user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+}
+.falar.falando { background: var(--red-dark); }
+
+/* ── Mac ── */
+.mac { max-width: 1080px; margin: 0 auto; padding: 24px; display: grid; gap: 20px; }
+.colunas { display: grid; grid-template-columns: 260px 1fr; gap: 20px; align-items: start; }
+.cartao { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; display: grid; gap: 12px; }
+.cartao h2 { font-size: 1.05rem; }
+.qr { background: #fff; border-radius: 8px; padding: 6px; width: 100%; }
+.qr svg { display: block; width: 100%; }
+.url { font-family: ui-monospace, Menlo, monospace; font-size: 0.9rem; user-select: all; overflow-wrap: anywhere; }
+.pedido { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+table { width: 100%; border-collapse: collapse; }
+th { text-align: left; font-size: 0.8rem; color: var(--text-muted); font-weight: 600; }
+th, td { padding: 8px 10px 8px 0; border-bottom: 1px solid var(--border); vertical-align: middle; }
+tr:last-child td { border-bottom: 0; }
+.num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+select, input[type='number'] { background: var(--surface2); border: 1px solid var(--border-strong); border-radius: 6px; padding: 7px 9px; }
+.abas { display: flex; gap: 6px; }
+.abas .btn[aria-selected='true'] { border-color: var(--red); }
+@media (max-width: 760px) { .colunas { grid-template-columns: 1fr; } .mac { padding: 14px; } .rolar { overflow-x: auto; } }

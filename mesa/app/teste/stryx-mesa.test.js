@@ -1,0 +1,169 @@
+// node --test mesa/app/teste/*.test.js
+import assert from 'node:assert/strict'
+import { Buffer } from 'node:buffer'
+import dgram from 'node:dgram'
+import { mkdtempSync, readdirSync, rmSync, readFileSync, existsSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import process from 'node:process'
+import { after, before, test } from 'node:test'
+import { fileURLToPath } from 'node:url'
+import { proximoPasso } from '../mesa.js'
+import * as p from '../protocolo.js'
+import { iniciar } from '../servidor.js'
+import { Simulada } from './simulada.js'
+
+const espera = (ms) => new Promise((ok) => setTimeout(ok, ms))
+async function ate(cond, ms = 6000, oque = 'condição') {
+  for (const fim = Date.now() + ms; Date.now() < fim;) { if (await cond()) return; await espera(20) }
+  assert.fail(`não aconteceu: ${oque}`)
+}
+const perto = (a, b, t = 0.002) => a === b || Math.abs(a - b) <= t
+
+let sim, app, pasta, usb, clienteUsb, base
+const T1 = 'a'.repeat(32)
+const T2 = 'b'.repeat(32)
+async function api(caminho, corpo = {}, token = T1, extra = {}) {
+  const r = await fetch(`${base}/api/${caminho}`, {
+    method: 'POST', headers: { 'content-type': 'application/json', 'x-stryx': '1', 'x-aparelho': token, ...extra }, body: JSON.stringify(corpo),
+  })
+  return { codigo: r.status, ...(await r.json()) }
+}
+
+before(async () => {
+  sim = new Simulada({ perda: 0.05 })
+  await sim.pronta
+  usb = dgram.createSocket('udp4')
+  usb.on('message', (m, de) => { clienteUsb = de; if (m.toString() !== 'oi') sim.usb(m.toString()) })
+  await new Promise((ok) => usb.bind(0, '127.0.0.1', ok))
+  pasta = mkdtempSync(join(tmpdir(), 'stryx-'))
+  app = await iniciar({
+    porta: 0, pasta, conferirMs: 120, alvos: [{ host: '127.0.0.1', porta: sim.porta }],
+    comandoUsb: [process.execPath, fileURLToPath(new URL('./ponte-falsa.js', import.meta.url)), String(usb.address().port)],
+  })
+  base = `http://localhost:${app.porta}`
+  await ate(() => app.mesa.pronta, 15000, 'leitura completa')
+})
+after(async () => { await app.fechar(); usb.close(); await sim.fechar(); rmSync(pasta, { recursive: true, force: true }) })
+
+test('níveis em dB vão e voltam', () => {
+  for (const [db, v] of [[10, 1], [0, 0.75], [-10, 0.5], [-30, 0.25], [-60, 0.0625], [-90, 0]]) {
+    assert.ok(perto(p.paraNivel(db), v, 1e-9)); assert.ok(perto(p.paraDb(v), db, 1e-9))
+  }
+  assert.equal(p.textoUsb('/ch/04/mix/02/level', 0.75), '/ch/04/mix/02/level 0')
+})
+test('só grava o que está na lista', () => {
+  for (const e of ['/headamp/01/gain', '/headamp/05/phantom', '/lr/mix/fader', '/ch/01/mix/07/level', '/ch/17/mix/01/level', '/ch/01/config/name', '/bus/7/mix/fader']) {
+    assert.equal(p.podeGravar(e), false, e); assert.throws(() => app.mesa.gravar(e, 0.5))
+  }
+})
+test('pacote quebrado não derruba', () => {
+  for (const b of [Buffer.alloc(0), Buffer.from('lixo'), Buffer.from('/a'), Buffer.from('/meters/1\0\0\0,b\0\0')]) p.abrir(b)
+})
+test('subir é suave e descer é na hora', () => {
+  assert.equal(proximoPasso(0.9, 0.1), 0.1)
+  assert.ok(perto(p.paraDb(proximoPasso(0, 0.75)), -30, 1e-6))
+  assert.ok(perto(p.paraDb(proximoPasso(0.5, 0.75)), -9.4, 1e-6))
+})
+test('ligar e ler não muda nada na mesa', () => {
+  assert.equal(sim.escritas.length, 0)
+  assert.equal(sim.recebidos.filter((m) => m.valores.length).length, 0, 'a rede só faz perguntas')
+})
+test('celular precisa ser liberado no Mac', async () => {
+  assert.equal((await api('ajuste', { fonte: 'ch08', v: 0.5 })).codigo, 403)
+  assert.equal((await api('pedir', { retorno: 3 })).codigo, 200)
+  assert.equal((await api('ajuste', { fonte: 'ch08', v: 0.5 })).codigo, 403)
+  assert.equal((await api('mac/liberar', { id: T1, sim: true })).codigo, 200)
+  await api('pedir', { retorno: 5 }, T2); await api('mac/liberar', { id: T2, sim: true })
+  assert.equal(sim.escritas.length, 0)
+})
+test('pedido de outro site é recusado, e a tela do Mac só abre no Mac', async () => {
+  assert.equal((await api('ajuste', { fonte: 'ch08', v: 0.5 }, T1, { 'x-stryx': '' })).codigo, 403)
+  const r = await fetch(`${base.replace('localhost', '127.0.0.1')}/mac`, { headers: {} })
+  assert.notEqual(r.status, 403)
+  assert.equal((await api('__proto__')).codigo, 404)
+  assert.equal((await api('constructor')).codigo, 404)
+})
+test('ajusta só o próprio retorno, com subida suave até o limite', async () => {
+  const antes = new Map(sim.estado); const n = sim.escritas.length
+  assert.equal((await api('ajuste', { fonte: 'ch08', v: 1 })).codigo, 200)
+  await ate(() => perto(sim.estado.get('/ch/08/mix/03/level'), 0.75), 6000, 'chegar no teto')
+  const passos = sim.escritas.slice(n).map((e) => p.paraDb(e[1]))
+  for (let i = 1; i < passos.length; i++) assert.ok(passos[i] - passos[i - 1] < 0.8, `degrau de ${passos[i] - passos[i - 1]} dB`)
+  const mudou = [...sim.estado].filter(([e, v]) => antes.get(e) !== v).map(([e]) => e)
+  assert.deepEqual(mudou, ['/ch/08/mix/03/level'])
+})
+test('valor estranho não passa', async () => {
+  const n = sim.escritas.length
+  for (const c of [{ fonte: 'ch08' }, { fonte: 'ch99', v: 0.1 }, { fonte: '/lr/mix/fader', v: 0.1 }, { fonte: 'ch08', v: 'x' }, { fonte: 'ch08', v: null }]) {
+    assert.equal((await api('ajuste', c)).codigo, 409, JSON.stringify(c))
+  }
+  await espera(150); assert.equal(sim.escritas.length, n)
+})
+test('o limite nunca abaixa o que já estava mais alto', async () => {
+  const e = '/ch/09/mix/03/level'
+  app.mesa.comeco.set(e, 0.9)
+  assert.equal(app.banda.limite(3, e), 0.9)
+  app.mesa.comeco.set(e, 0.375)
+})
+test('mudança feita por fora aparece aqui', async () => {
+  sim.estado.set('/ch/01/mix/03/level', 0.2)
+  sim.s.send(p.montar('/ch/01/mix/03/level', 0.2), app.mesa.rede.address().port, '127.0.0.1')
+  await ate(() => perto(app.mesa.valores.get('/ch/01/mix/03/level'), 0.2), 2000, 'ver a mudança')
+  assert.equal(app.mesa.mudados.has('/ch/01/mix/03/level'), false)
+})
+test('Falar tira do PA, abre nos retornos e devolve tudo igual', async () => {
+  const antes = new Map(sim.estado)
+  assert.equal((await api('falar', { ligado: true })).codigo, 200) // Ana, canal 13
+  await ate(() => sim.estado.get('/ch/13/mix/fader') === 0 && perto(sim.estado.get('/ch/13/mix/06/level'), 0.5), 2000, 'abrir a fala')
+  assert.equal((await api('falar', { ligado: true }, T2)).codigo, 409, 'um por vez')
+  await api('falar', { ligado: false })
+  await ate(() => [...antes].every(([e, v]) => perto(sim.estado.get(e), v)), 2000, 'devolver')
+  assert.equal(existsSync(join(pasta, 'fala-em-aberto.json')), false)
+})
+test('celular caiu falando: solta sozinho', async () => {
+  const f = sim.estado.get('/ch/13/mix/fader')
+  await api('falar', { ligado: true })
+  await ate(() => sim.estado.get('/ch/13/mix/fader') === 0, 2000)
+  const t = Date.now()
+  await ate(() => perto(sim.estado.get('/ch/13/mix/fader'), f), 3500, 'soltar sozinho')
+  assert.ok(Date.now() - t > 1200)
+})
+test('ajuste feito durante a fala vale quando solta', async () => {
+  await api('falar', { ligado: true })
+  await api('ajuste', { fonte: 'ch13', v: 0.3 })
+  await espera(200)
+  assert.ok(perto(sim.estado.get('/ch/13/mix/03/level'), 0.5), 'continua aberto enquanto fala')
+  await api('falar', { ligado: false })
+  await ate(() => perto(sim.estado.get('/ch/13/mix/03/level'), 0.3), 2000)
+})
+test('cabo USB solto no meio da fala: devolve quando volta', async () => {
+  const f = sim.estado.get('/ch/13/mix/fader')
+  await api('falar', { ligado: true })
+  await ate(() => sim.estado.get('/ch/13/mix/fader') === 0, 2000)
+  usb.send('desligada', clienteUsb.port, clienteUsb.address)
+  await ate(() => !app.mesa.pronta, 1000)
+  assert.equal((await api('ajuste', { fonte: 'ch08', v: 0.2 })).codigo, 409)
+  await espera(2300); assert.equal(sim.estado.get('/ch/13/mix/fader'), 0)
+  usb.send('ligada', clienteUsb.port, clienteUsb.address)
+  await ate(() => perto(sim.estado.get('/ch/13/mix/fader'), f), 2000, 'devolver ao religar')
+})
+test('salvar e usar o retorno salvo', async () => {
+  assert.equal((await api('salvar')).codigo, 200)
+  const antes = sim.estado.get('/ch/10/mix/03/level')
+  await api('ajuste', { fonte: 'ch10', v: 0.1 })
+  await ate(() => perto(sim.estado.get('/ch/10/mix/03/level'), 0.1), 2000)
+  assert.equal((await api('usar')).codigo, 200)
+  await ate(() => perto(sim.estado.get('/ch/10/mix/03/level'), antes), 5000, 'voltar ao salvo')
+})
+test('voltar ao começo devolve só o que o programa mudou', async () => {
+  await api('mac/comeco')
+  await ate(() => [...app.mesa.mudados].every((e) => perto(sim.estado.get(e), app.mesa.comeco.get(e))), 6000, 'voltar ao começo')
+  assert.ok(perto(sim.estado.get('/ch/01/mix/03/level'), 0.2), 'o que mudou por fora fica')
+})
+test('guarda cópia da mesa a cada leitura', async () => {
+  const dir = join(pasta, 'leituras')
+  await ate(() => readdirSync(dir).length > 0, 15000, 'cópia em arquivo')
+  const c = JSON.parse(readFileSync(join(dir, readdirSync(dir)[0]), 'utf8'))
+  assert.ok(Object.keys(c.valores).length > 300)
+})
