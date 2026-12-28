@@ -48,23 +48,25 @@ Texto aceito pela USB, conferido pela rede em 28/12 no canal 4. 61 ajustes segui
 
 ## Como o app chega na mesa
 
-Uma página web não fala com a mesa direto: ela usa UDP, e o navegador não abre UDP. Por isso **o Mac é o intermediário**:
+**Tudo funciona sem internet** (pedido do Cristiano em 28/12). Um programa no Mac, o **Stryx Mesa**, faz a ligação:
 
 ```
-celular (app, logado) → Firebase → aba do app no Mac → mesa
+celulares ──Wi-Fi do roteador da banda──> Mac (Stryx Mesa) ──USB──> MR-18
 ```
 
-- A aba do modo palco no Mac já está logada e já escuta o Firestore. Ela recebe os pedidos e aplica.
-- O celular do músico usa qualquer internet (4G serve). Não precisa entrar na rede da mesa, então não esbarra no limite de 4 aparelhos.
-- **Do Mac até a mesa é pela USB**, com Web MIDI no Chrome. Decisão do Cristiano: a mesa vai a lugares com Wi-Fi diferente, então nada pode depender da rede do lugar.
+- O programa roda no Mac e abre no navegador. O celular lê um QR code e abre a mesma tela, com a cara do The Stryx. Nada para instalar no celular.
+- A rede é o roteador que a banda já usa com a mesa. Vai junto para qualquer lugar e não precisa ter internet.
+- **Controle pela USB.** Decisão do Cristiano: a mesa vai a lugares com Wi-Fi diferente.
+- **Leitura pela rede do roteador**, com a mesa ligada nele. Sem a mesa no roteador, lê uma vez pelo Wi-Fi dela, que aceita só 4 aparelhos.
+- A regulagem é por regras medidas (Etapa 4), sem depender do Claude. Com internet, ele ajuda no que é gosto ou problema fora do comum.
 
 ### Sincronizar antes, nunca passar por cima
 
 Decisão do Cristiano: o app não pode sobrescrever o que já foi feito na mesa. Como a USB não informa os valores atuais, a leitura é pelo Wi-Fi da própria mesa, que é o mesmo em qualquer lugar:
 
-1. O Mac entra no Wi-Fi `MR18-...`, com a chave em Access Point. Se a mesa já estiver na mesma rede do Mac (Wifi Client), este passo e o 3 não são necessários.
-2. Um script do repo lê tudo e salva um arquivo. Só leitura.
-3. O Mac volta para a internet, e o app carrega o arquivo.
+1. Com a mesa no roteador, o Stryx Mesa lê tudo sozinho ao abrir. Só leitura.
+2. Sem ela no roteador, o Mac entra no Wi-Fi `MR18-...` (chave em Access Point), lê e volta.
+3. Se a leitura vier incompleta, repete o que faltou. Nunca grava com leitura incompleta: em 28/12 vieram 1.009 de 1.013 numa tentativa.
 
 Regras que valem para todas as etapas:
 
@@ -73,16 +75,13 @@ Regras que valem para todas as etapas:
 - Se um aviso da USB mostrar valor diferente do esperado, o app atualiza o que vê e sugere sincronizar de novo.
 - Mudança de envio ou ganho feita por fora (M-AIR Edit) não gera aviso: mexeu por fora, sincroniza.
 
-**Sem internet no lugar**, o retorno pelo app e a sincronia do modo palco param. O som continua como está, e o ajuste volta para o M-AIR Edit pelo Wi-Fi da mesa.
-
 ### Descartado
 
 - **App nativo com UDP:** loja, contas de desenvolvedor e uma segunda versão do app para manter.
-- **Celular falando com o Mac pela rede local:** o app é HTTPS, e o navegador barra chamada para endereço local sem HTTPS. O Chrome abriu exceção com permissão; no Safari do iPhone não achei confirmação.
+- **Celular → Firebase → Mac:** era o desenho anterior. Parava sem internet e exigia mudar as regras do Firestore.
+- **A tela do retorno dentro do site do The Stryx:** o site é HTTPS, e o navegador barra chamada para endereço local. Por isso a página do retorno é servida pelo próprio Mac.
 - **Mandar uma base para a mesa ao conectar:** apagaria ajustes feitos por fora.
 - **Controlar pela rede do lugar:** muda a cada lugar.
-- **Conta de serviço do Firebase no Mac:** desnecessária, a aba já está logada.
-
 ---
 
 ## Etapa 0: teste em casa
@@ -109,59 +108,33 @@ Todo teste com som começa com o fone fora do ouvido.
 
 ## Etapa 2: conexão com a mesa e proteção
 
-- **E2-1. `src/mesa/protocolo.js`**, lógica pura: endereços, conversão dB ⇄ 0..1, texto do SysEx e leitura dos CC. Testar com `node`, como em `fimDeMusica.js`.
-- **E2-2. `src/mesa/conexao.js`**: `gravar(endereco, dB)`, `aoMudar(fn)`, `estado`. Usa `navigator.requestMIDIAccess({ sysex: true })` e a porta com "MR18" no nome.
-- **E2-2b. `mesa/sincronizar/`**: script em Node, sem dependência, que procura a mesa na rede em que o Mac estiver (broadcast de `/xinfo` na porta 10024, mais 192.168.1.1 no Wi-Fi dela), lê a lista de endereços e salva `mesa-AAAA-MM-DD.json` fora do repo. No app, botão "Sincronizar com a mesa" escolhe esse arquivo.
-- **E2-3. Lista fechada do que o app pode gravar:** envio de canal para retorno e volume do retorno. Ganho, phantom, Main e roteamento ficam fora, mesmo que alguém peça pelo Firestore.
+- **E2-1. `mesa/app/protocolo.js`**, lógica pura: endereços, conversão dB ⇄ 0..1, texto do SysEx e leitura dos CC. Testar com `node`, como em `fimDeMusica.js`.
+- **E2-2. `mesa/app/servidor.js`**, só módulos do Node: serve as telas na rede do roteador, recebe os pedidos e avisa todos os aparelhos quando algo muda.
+- **E2-2b. `mesa/app/usb/`**, em Swift: MIDI (gravar e ouvir avisos) e áudio dos 18 canais. O Chrome pode entregar só 2, por isso não passa por ele. Protótipos já testados em 28/12: enviar SysEx, gravar um canal e tocar num canal USB.
+- **E2-2c. Abrir com dois cliques** (`Stryx Mesa.command`), mostrando o QR code e se a mesa está na USB e na rede.
+- **E2-3. Lista fechada do que o app pode gravar:** envio de canal para retorno e volume do retorno. Ganho, phantom, Main e roteamento ficam fora, mesmo que alguém peça. A regulagem da Etapa 4 só roda na tela do Mac, com confirmação.
 - **E2-4. Backup:** o arquivo da sincronização é o backup. O botão "Voltar ao começo do ensaio" devolve só o que o app mudou.
 - **E2-5. Painel da mesa** no Mac: conectada ou não, último pedido aplicado, quem está em qual retorno.
 
 ## Etapa 3: Meu retorno
 
-- **E3-1. Tela** `src/components/retorno/RetornoPage.jsx`, rota `/retorno`. Entrada por um botão 🎧 no modo palco e no card do evento. A barra de baixo já tem 6 itens: não acrescentar outro.
+- **E3-1. Tela** servida pelo Mac, com o visual do The Stryx (mesmas cores e botões de `src/index.css`).
 - **E3-2. Conteúdo:** volume geral do meu retorno em cima; depois um fader por canal, com o nome e a cor que estão na mesa. O canal da pessoa vem primeiro, com o rótulo "Eu".
-- **E3-3. Quem usa qual:** o técnico liga cada retorno a uma ou mais pessoas. Quem não está ligado a nenhum vê "Pede pro Cristiano te colocar num retorno".
+- **E3-3. Quem usa qual:** na primeira vez, a pessoa escolhe o nome e o Mac confirma. O aparelho fica lembrado. Os nomes já estão na mesa: 1 Cristiano, 2 Juninho, 3 Matheus, 4 Marcio, 5 Marcos, 6 Albano.
 - **E3-4. Proteção do ouvido**, aplicada no Mac, não só na tela:
   - teto por retorno, que só o técnico muda. Padrão: 0 dB, ou o valor que já está na mesa, se for maior (há envios em +10 dB). O teto nunca abaixa nada sozinho;
   - subida limitada a 6 dB por segundo; descida imediata.
-- **E3-5. Mesa fora do ar:** se `mesa/status` tiver mais de 60s, travar os faders e avisar "A mesa não está conectada". Pedido antigo não pode ser aplicado depois: ignorar os com mais de 10s.
+- **E3-5. Mesa fora do ar:** se o Mac perder a USB ou o celular perder o Mac, travar os faders e avisar "A mesa não está conectada". Pedido antigo não pode ser aplicado depois: ignorar os com mais de 10s.
 - **E3-6. Guardar e voltar:** "Salvar meu retorno" e "Usar o do último ensaio".
-- **E3-7. Gravação:** arrastando, no máximo 3 por segundo, mais uma ao soltar.
+- **E3-7. Gravação:** arrastando, no máximo 20 ajustes por segundo, mais um ao soltar. A mesa aplicou 61 em 0,67 s.
 
 ### Dados
 
-```
-mesa/config    { tecnicos: [uid], canais: [{ id: 'ch01', nome, cor }], retornos: { '1': { nome, uids: [uid], teto: 0.75 } } }
-mesa/status    { em, por }                      // a aba do Mac renova a cada 30s
-retornos/{n}   { pedido: { volume, envios: { ch01: 0.6 }, em, por }, aplicado: { volume, envios, em } }
-```
-
-`pedido` é do músico; `aplicado` é da aba do Mac e mostra o que está valendo na mesa.
-
-### Regras do Firestore
-
-As regras não estão no repo. Copiar as atuais do console para `firestore.rules` antes de mexer, e pedir a quem administra o Firebase para publicar.
-
-**Atenção:** hoje, qualquer pessoa que entra com Google vira membro automaticamente (`AuthContext.jsx`). Ser membro não pode bastar para mexer no som: vale a lista de `mesa/config`.
-
-```
-function tecnico() {
-  return request.auth.uid in get(/databases/$(database)/documents/mesa/config).data.tecnicos;
-}
-match /mesa/config   { allow read: if request.auth != null; allow write: if tecnico(); }
-match /mesa/status   { allow read: if request.auth != null; allow write: if tecnico(); }
-match /retornos/{n}  {
-  allow read: if request.auth != null;
-  allow write: if tecnico() ||
-    request.auth.uid in get(/databases/$(database)/documents/mesa/config).data.retornos[n].uids;
-}
-```
-
-O primeiro `mesa/config` é criado à mão no console, com o uid do Cristiano em `tecnicos`.
+Ficam num arquivo no Mac: quem usa qual retorno, tetos, o retorno salvo de cada um e as leituras da mesa. Nada vai para o Firebase.
 
 ## Etapa 4: regular o som
 
-Ferramenta de terminal em `mesa/medicao/`, fora do app. Independe das Etapas 1 a 3.
+**Passagem de som guiada**, na tela do Mac e sem internet: "agora só o bumbo", grava 20 segundos, mostra antes e depois, aplica com um toque e deixa comparar. Depois do último canal, mede o PA.
 
 - **E4-1. `captar.swift`:** grava N segundos dos 18 canais pela USB. O macOS vai pedir acesso ao microfone.
 - **E4-2. `analisar.py`** (só numpy): por canal, volume médio, pico e folga até estourar; do microfone da sala, curva em terços de oitava; do conjunto, faixas em que um instrumento cobre outro.
@@ -180,6 +153,7 @@ Pedido do Cristiano em 28/12: sair de casa com ganho, corte e compressor prontos
   - Comparar antes e depois sempre com o volume igualado.
   - **Baixo, feito em 28/12:** ganho mantido em 20 dB (pico em -10,8 dBFS); compressor -31 → -22 dB, release 18 → 120 ms, ganho de saída +6 → +1 dB; corte ligado em 30 Hz. Ficou uns 3 dB mais baixo que antes: conferir no estúdio.
 - **E4-9. O que já existe manda.** A mesa já tem ganho, EQ e compressor feitos pela banda. Comparar com a tabela e propor só as diferenças que valem a pena, canal por canal, com antes e depois. Nunca aplicar a tabela inteira.
+- **Feito em 28/12, sem medir:** pan de Baixo (36 à direita) e Caixa (100 à esquerda) no centro. Corte ligado em todos: violão e caixa 80 Hz; guitarras 90; overs 150; bumbo 30; surdo e teclado 40; tons 60; vozes 100. O pan aceita texto de -100 a 100 pela USB.
 - **E4-10. Cena "Base casa"** salva em arquivo no M-AIR Edit, à parte da cena original.
 
 Referência para comparar:
@@ -207,17 +181,16 @@ Por ordem de valor sobre esforço. Cada uma é independente e só entra com o ok
 
 | Ideia | O que faz | Tamanho | A confirmar |
 |---|---|---|---|
-| **Gravar o ensaio por música** | grava o L/R pela USB e corta sozinho, porque o modo palco sabe quando cada uma começou | M | rota do Main para a USB |
+| **Gravar o ensaio por música** | grava os 18 canais separados pela USB (perto de 9 GB por hora) e corta por música; dá para remixar depois | M | espaço no Mac |
 | **Click só no fone** | o metrônomo do app sai por um canal da mesa que só vai ao retorno do batera | M | saída de áudio do Chrome para a MR18 |
-| **Passagem de som guiada** | canal por canal: "toca o bumbo", mostra se o ganho está bom | M | depende da Etapa 4 |
+| **Modo palco junto sem internet** | a música atual passa pelo Mac, em vez do Firebase | M | copiar o evento para o Mac antes de sair |
 | **Delay no tempo da música** | ajusta o tempo do delay pelo BPM ao trocar de música | P | endereço do efeito |
 | **Ajustes por música** | mutar microfone sem uso, subir a guitarra no solo | G | só depois de meses estáveis: erra na frente do público |
-| **Retorno sem internet** | página local servida pelo Mac no roteador da mesa | M | só se a internet do estúdio falhar |
 
 ## No estúdio
 
-1. Mac na USB da mesa. Entrar no Wi-Fi dela, sincronizar e voltar para a internet.
-2. Conferir internet nos celulares e carregar a sincronização no app.
+1. Roteador ligado, com a mesa e o Mac nele. Mac na USB da mesa.
+2. Abrir o Stryx Mesa, conferir a leitura e mostrar o QR code para a banda.
 3. Em Ajustes > Som, tirar os efeitos sonoros do Mac da MR18.
 4. Abrir o modo palco no Chrome do Mac e deixar a aba à vista. Conferir "mesa conectada" e o backup.
 5. Acertar o ganho dos canais não medidos, e conferir o dos medidos com a banda tocando.
@@ -251,9 +224,10 @@ Pela rede o valor vai em 0..1; pela USB, em dB no texto. Não confirmados: pan d
 
 - Todos os aparelhos andam juntos no modo palco.
 - O avanço é na reta final, pela duração, mostrando as Observações que já existem.
-- O retorno fica no The Stryx, sem software de terceiros.
+- O retorno e a regulagem funcionam sem internet e sem software de terceiros.
 - A mesa é controlada pela USB. O Wi-Fi dela serve só para sincronizar no começo.
 - O app nunca passa por cima do que já está na mesa.
+- Ajustes técnicos: o Claude faz o mais indicado, porque o Cristiano se considera inexperiente. Sempre com cópia de antes e relatório do que mudou.
 - Tudo é preparado e testado em casa antes do estúdio, inclusive ganho, corte e compressor do que dá para ligar.
 
 ## Regras de trabalho
