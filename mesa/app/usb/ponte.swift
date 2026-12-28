@@ -2,6 +2,14 @@
 //   ponte            lê linhas "/endereco valor" na entrada e manda pra mesa;
 //                    escreve "ligada", "desligada" e "midi <hex>" na saída
 //   ponte qr <texto> desenha um QR code em linhas de 0 e 1
+//   ponte gravar <canal> <segundos> <arquivo> [ja]
+//                    espera som no canal e grava só ele (float32, 48 kHz);
+//                    com "ja", grava sem esperar
+//   ponte tocar <canais> <arquivo> [<canalMic> <gravacao>]
+//                    toca um arquivo em canais USB da mesa (ex.: 1,2) e, se
+//                    pedir, grava outro canal ao mesmo tempo
+import AVFoundation
+import CoreAudio
 import CoreImage
 import CoreMIDI
 import Foundation
@@ -17,6 +25,97 @@ if CommandLine.arguments.count > 2, CommandLine.arguments[1] == "qr" {
     CIContext().render(im, toBitmap: &px, rowBytes: l * 4, bounds: im.extent, format: .RGBA8, colorSpace: nil)
     for y in 0..<a { print((0..<l).map { px[(y * l + $0) * 4] < 128 ? "1" : "0" }.joined()) }
     exit(0)
+}
+
+// ── Áudio ───────────────────────────────────────────────────────────
+func acharAudio() -> AudioDeviceID? {
+    func addr(_ p: AudioObjectPropertySelector) -> AudioObjectPropertyAddress {
+        AudioObjectPropertyAddress(mSelector: p, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
+    }
+    let sistema = AudioObjectID(kAudioObjectSystemObject)
+    var a = addr(kAudioHardwarePropertyDevices), tam: UInt32 = 0
+    AudioObjectGetPropertyDataSize(sistema, &a, 0, nil, &tam)
+    var ids = [AudioDeviceID](repeating: 0, count: Int(tam) / MemoryLayout<AudioDeviceID>.size)
+    AudioObjectGetPropertyData(sistema, &a, 0, nil, &tam, &ids)
+    return ids.first { d in
+        var n = addr(kAudioObjectPropertyName), t = UInt32(MemoryLayout<CFString?>.size)
+        var s: Unmanaged<CFString>?
+        guard AudioObjectGetPropertyData(d, &n, 0, nil, &t, &s) == noErr, let nome = s?.takeRetainedValue() as String? else { return false }
+        return nome.contains("MR18") || nome.contains("XR18") || nome.contains("X18")
+    }
+}
+func sair(_ s: String, _ c: Int32) -> Never { print(s); exit(c) }
+
+if CommandLine.arguments.count > 3, ["gravar", "tocar"].contains(CommandLine.arguments[1]) {
+    let arg = CommandLine.arguments
+    let gravando = arg[1] == "gravar"
+    let canalMic = gravando ? Int(arg[2])! - 1 : arg.count > 5 ? Int(arg[4])! - 1 : -1
+    let destinoDoArquivo = gravando ? arg[4] : arg.count > 5 ? arg[5] : ""
+    if canalMic >= 0 {
+        if AVCaptureDevice.authorizationStatus(for: .audio) == .notDetermined {
+            print("pedindo")
+            let s = DispatchSemaphore(value: 0)
+            AVCaptureDevice.requestAccess(for: .audio) { _ in s.signal() }
+            _ = s.wait(timeout: .now() + 300)
+        }
+        if AVCaptureDevice.authorizationStatus(for: .audio) != .authorized { sair("negado", 2) }
+    }
+    guard let mesa = acharAudio() else { sair("semmesa", 3) }
+    let quadrosPedidos = gravando ? Int(Double(arg[3])! * 48000) : 0
+    let som: [Float] = gravando ? [] : try! Data(contentsOf: URL(fileURLWithPath: arg[3])).withUnsafeBytes { Array($0.bindMemory(to: Float.self)) }
+    let saidas = gravando ? [] : arg[2].split(separator: ",").map { Int($0)! - 1 }
+    let total = gravando ? quadrosPedidos : som.count
+    var pego = [Float](), pos = 0, comecou = !gravando || arg.contains("ja"), avisou = false
+    pego.reserveCapacity(total + 4096)
+    let trava = NSLock(), acabou = DispatchSemaphore(value: 0)
+    var proc: AudioDeviceIOProcID?
+    AudioDeviceCreateIOProcIDWithBlock(&proc, mesa, nil) { _, ent, _, sai, _ in
+        trava.lock(); defer { trava.unlock() }
+        var base = 0, n = 0
+        for b in UnsafeMutableAudioBufferListPointer(sai) {
+            let c = Int(b.mNumberChannels)
+            guard let m = b.mData, c > 0 else { continue }
+            memset(m, 0, Int(b.mDataByteSize))
+            let p = m.assumingMemoryBound(to: Float.self)
+            n = Int(b.mDataByteSize) / 4 / c
+            for f in 0..<n where pos + f < som.count {
+                let v = max(-0.9, min(0.9, som[pos + f]))
+                for s in saidas where s >= base && s < base + c { p[f * c + s - base] = v }
+            }
+            base += c
+        }
+        pos += n
+        base = 0
+        for b in UnsafeMutableAudioBufferListPointer(UnsafeMutablePointer(mutating: ent)) where canalMic >= 0 {
+            let c = Int(b.mNumberChannels)
+            guard let m = b.mData, c > 0 else { continue }
+            if canalMic >= base && canalMic < base + c {
+                let p = m.assumingMemoryBound(to: Float.self)
+                for f in 0..<(Int(b.mDataByteSize) / 4 / c) {
+                    let v = p[f * c + canalMic - base]
+                    if !comecou && abs(v) > 0.006 { comecou = true }
+                    if comecou && pego.count < total { pego.append(v) }
+                }
+            }
+            base += c
+        }
+        if gravando ? pego.count >= total : pos >= som.count { acabou.signal() }
+    }
+    guard AudioDeviceStart(mesa, proc) == noErr else { sair("semsom", 4) }
+    print(gravando && !comecou ? "esperando" : "indo")
+    let fim = Date().addingTimeInterval(gravando ? 180 : Double(som.count) / 48000 + 3)
+    var pronto = false
+    while !pronto && Date() < fim {
+        pronto = acabou.wait(timeout: .now() + 0.1) == .success
+        if gravando && !avisou { trava.lock(); let c = comecou; trava.unlock(); if c { avisou = true; print("indo") } }
+    }
+    AudioDeviceStop(mesa, proc)
+    trava.lock()
+    if canalMic >= 0 {
+        if gravando && pego.count < total { sair("nada", 5) }
+        try! pego.withUnsafeBytes { Data($0) }.write(to: URL(fileURLWithPath: destinoDoArquivo))
+    }
+    sair("pronto", 0)
 }
 
 func texto(_ o: MIDIObjectRef, _ p: CFString) -> String {

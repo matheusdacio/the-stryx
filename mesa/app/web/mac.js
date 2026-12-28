@@ -4,6 +4,11 @@ const tela = document.getElementById('tela')
 let visao = null
 let noAr = false
 let recado = null
+let aba = 'ensaio'
+let micDaSala = null, micDoApito = 13, saidaDoApito = 0
+let repetir = null // estourou: baixa o ganho e já grava de novo
+const desmarcados = new Set()
+const agora = () => Date.now()
 
 async function fazer(acao, corpo, sucesso) {
   const r = await mandar(`mac/${acao}`, corpo)
@@ -34,32 +39,8 @@ function escolha(rotulo, valor, opcoes, aoMudar) {
 }
 const comAtual = (lista, db) => (lista.includes(db) ? lista : [...lista, db].sort((a, b) => a - b)).map((d) => [d, `${d > 0 ? '+' : ''}${d} dB`])
 
-const pintor = redesenhar(tela, montar)
-const desenhar = () => { if (visao) pintor.aplicar([visao, noAr, recado]) }
-
-function montar() {
-  const v = visao
-  const avisos = [
-    !noAr && 'O Stryx Mesa fechou. Abra de novo pelo ícone.',
-    noAr && !v.usb && 'Ligue o cabo USB da mesa neste Mac.',
-    noAr && !v.lidaEm && !v.lendo && 'Ainda não achei a mesa na rede. Ligue ela no mesmo roteador deste Mac, ou entre por um minuto no Wi-Fi da própria mesa (MR18-…).',
-    noAr && v.lendo && !v.lidaEm && 'Lendo a mesa…',
-    noAr && v.lidaEm && !v.rede && `A mesa saiu da rede. Tudo continua funcionando pela USB, com a leitura das ${hora(v.lidaEm)}. Se alguém mexer pelo M-AIR Edit, leia de novo.`,
-    recado, ...(v.recados || []),
-  ].filter(Boolean)
-
+function telaDoEnsaio(v) {
   return [
-    el('div', { class: 'topo' }, el('h1', { class: 'titulo' }, 'Stryx Mesa'),
-      el('div', { class: 'linha' }, luz(v.usb, 'USB ligada', 'USB solta'), luz(v.rede, v.modelo?.nome || 'na rede', 'fora da rede'),
-        v.lidaEm && el('span', { class: 'sub' }, `lida às ${hora(v.lidaEm)}`))),
-    ...(avisos.length ? [el('div', { style: 'display:grid;gap:8px', role: 'status' }, avisos.map((a) => el('p', { class: 'faixa' }, a)))] : []),
-    ...(v.falaPerdida ? [el('div', { class: 'faixa fala pedido' }, 'O programa fechou enquanto alguém falava. Um canal de voz pode ter ficado fora do PA.',
-      el('button', { class: 'btn pequeno', type: 'button', disabled: !v.pronta, onclick: () => fazer('devolverFala', {}, 'Devolvido.') }, 'Devolver como estava'))] : []),
-    ...(v.fala ? [el('p', { class: 'faixa fala' }, `${v.fala.nome} está falando com a banda.`)] : []),
-    ...v.pedidos.map((p) => el('div', { class: 'cartao pedido' }, el('strong', {}, `Um celular quer usar o retorno de ${p.nome}`),
-      el('div', { class: 'linha' },
-        el('button', { class: 'btn principal', type: 'button', onclick: () => fazer('liberar', { id: p.id, sim: true }) }, 'Liberar'),
-        el('button', { class: 'btn', type: 'button', onclick: () => fazer('liberar', { id: p.id, sim: false }) }, 'Recusar')))),
     el('div', { class: 'colunas' },
       el('section', { class: 'cartao' }, el('h2', {}, 'Celulares da banda'),
         v.qr?.url ? [el('p', { class: 'sub' }, 'No Wi-Fi do roteador, aponte a câmera:'), v.qr.linhas.length > 0 && qr(v.qr), el('p', { class: 'url' }, v.qr.url)]
@@ -88,5 +69,147 @@ function montar() {
   ]
 }
 
-ouvir('/api/mac/ouvir', (v) => { visao = v; noAr = true; desenhar() }, () => { noAr = false; desenhar() })
+// ── Passagem de som ──────────────────────────────────────────────────
+const botao = (texto, aoClicar, { principal, desligado } = {}) =>
+  el('button', { class: `btn ${principal ? 'principal' : ''}`, type: 'button', disabled: Boolean(desligado), onclick: aoClicar }, texto)
+
+function telaDaPassagem(v) {
+  const p = v.passagem
+  const ocupada = !['parada', 'proposta', 'pronta'].includes(p.fase)
+  const parado = !v.pronta || !v.rede || v.caixas.fase !== 'parada'
+  const gravar = (n) => fazer('gravarCanal', { canal: n })
+  const proximo = p.canais.find((c) => c.n > (p.canal || 0) && !c.feito)
+  const marcados = p.itens.filter((i) => !desmarcados.has(`${p.canal}|${i.id}`)).map((i) => i.id)
+  const falta = Math.max(0, Math.ceil(p.segundos - (agora() - p.desde) / 1000))
+  const painel = {
+    parada: () => [el('h2', {}, 'Um instrumento de cada vez'),
+      el('p', {}, `Escolha o canal e peça pra só ele tocar, no trecho mais forte. São ${p.segundos} segundos, e a gravação começa na primeira nota.`),
+      el('p', { class: 'sub' }, 'Nada muda na mesa até você aplicar. O volume no PA e nos retornos fica igual: quando o ganho muda, o resto compensa.')],
+    permissao: () => [el('h2', {}, 'O Mac está pedindo pra ouvir a mesa'), el('p', {}, 'Permita o microfone na janela que abriu. É por ele que o som da mesa chega.')],
+    esperando: () => [el('h2', {}, `Agora só ${p.nome}`), el('p', {}, 'Pode tocar. A gravação começa na primeira nota.')],
+    gravando: () => [el('h2', {}, `Gravando ${p.nome}`), el('p', { class: 'conta num' }, `${falta} s`), el('p', { class: 'sub' }, 'No trecho mais forte, sem parar.')],
+    medindo: () => [el('h2', {}, `Medindo ${p.nome}`), el('p', { class: 'sub' }, 'Já pode parar de tocar.')],
+    compressor: () => [el('h2', {}, `Medindo o compressor de ${p.nome}`), el('p', {}, 'A mesa está ouvindo a gravação com o canal mudo. Leva até meio minuto.')],
+    aplicando: () => [el('h2', {}, `Aplicando em ${p.nome}…`)],
+    ouvindo: () => [el('h2', {}, `Tocando ${p.nome}, ${p.tocando === 'antes' ? 'como estava' : 'com os ajustes'}`), el('p', { class: 'sub' }, 'Sai pelo canal, com o mesmo volume nas duas versões.')],
+    proposta: () => [
+      el('h2', {}, p.itens.length ? `O que eu mudaria em ${p.nome}` : `${p.nome} já está bom`),
+      el('p', { class: 'sub' }, `Pico em ${p.pico} dB. O ideal fica perto de -11.`),
+      ...p.avisos.map((a) => el('p', { class: 'faixa' }, a)),
+      ...p.itens.map((i) => el('label', { class: 'item' },
+        el('input', { type: 'checkbox', 'aria-label': i.nome, checked: marcados.includes(i.id), onchange: (e) => { desmarcados[e.target.checked ? 'delete' : 'add'](`${p.canal}|${i.id}`); desenhar() } }),
+        el('div', {}, el('strong', {}, `${i.nome}: `), `${i.antes} → `, el('strong', {}, i.depois), el('p', { class: 'sub' }, i.porque), i.detalhe && el('p', { class: 'sub num' }, i.detalhe)))),
+      el('div', { class: 'linha' },
+        p.itens.length > 0 && botao(p.repetir ? 'Aplicar e gravar de novo' : 'Aplicar', async () => {
+          await fazer('aplicarCanal', { quais: marcados })
+          if (p.repetir) repetir = p.canal
+        }, { principal: true, desligado: !marcados.length || parado }),
+        !p.repetir && p.itens.length > 0 && botao('Ouvir como estava', () => fazer('ouvirCanal', { qual: 'antes' }), { desligado: parado }),
+        !p.repetir && p.itens.length > 0 && botao('Ouvir com os ajustes', () => fazer('ouvirCanal', { qual: 'depois' }), { desligado: parado }),
+        botao('Gravar de novo', () => gravar(p.canal), { desligado: parado }),
+        !p.itens.length && proximo && botao(`Próximo: ${proximo.nome}`, () => gravar(proximo.n), { principal: true, desligado: parado }))],
+    pronta: () => [el('h2', {}, `${p.nome} está pronto`),
+      el('div', { class: 'linha' },
+        proximo && botao(`Próximo: ${proximo.nome}`, () => gravar(proximo.n), { principal: true, desligado: parado }),
+        botao('Ouvir como estava', () => fazer('ouvirCanal', { qual: 'antes' }), { desligado: parado }),
+        botao('Ouvir com os ajustes', () => fazer('ouvirCanal', { qual: 'depois' }), { desligado: parado }),
+        botao('Desfazer', () => fazer('desfazerCanal', { canal: p.canal }), { desligado: parado }))],
+  }[p.fase]()
+
+  return [el('div', { class: 'colunas passagem' },
+    el('section', { class: 'cartao' }, el('h2', {}, 'Canais'),
+      el('div', { class: 'canais' }, p.canais.map((c) => el('div', { class: `canal ${c.n === p.canal ? 'atual' : ''}` },
+        el('button', { type: 'button', class: 'btn pequeno', disabled: ocupada || parado, title: c.feito ? c.feito.join('\n') : null, onclick: () => gravar(c.n) }, `${c.n} ${c.nome}`, c.feito ? ' ✓' : ''),
+        escolha(`Instrumento do canal ${c.n}`, c.tipo, p.tipos, (x) => fazer('tipoDoCanal', { canal: c.n, tipo: x })))))),
+    el('section', { class: 'cartao' }, ...(p.erro ? [el('p', { class: 'faixa', role: 'alert' }, p.erro)] : []),
+      ...(!v.rede ? [el('p', { class: 'faixa' }, 'A passagem de som precisa da mesa na rede.')] : []), ...painel,
+      ['esperando', 'gravando', 'ouvindo', 'compressor'].includes(p.fase) && el('div', { class: 'linha' }, botao('Parar', () => fazer('parar')))))]
+}
+
+// ── Caixas ───────────────────────────────────────────────────────────
+function grafico(resposta) {
+  const ns = 'http://www.w3.org/2000/svg', L = 640, A = 190, x = (i) => 34 + (i * (L - 40)) / resposta.length, y = (db) => A / 2 - (Math.max(-12, Math.min(12, db)) * (A - 40)) / 24
+  const s = (t, p, texto) => { const e = document.createElementNS(ns, t); for (const [k, v] of Object.entries(p)) e.setAttribute(k, v); if (texto) e.textContent = texto; return e }
+  const svg = s('svg', { viewBox: `0 0 ${L} ${A}`, role: 'img', 'aria-label': 'O que sobra e o que falta no som da sala, por frequência', class: 'grafico' })
+  for (const db of [-6, 0, 6]) svg.append(s('line', { x1: 34, x2: L - 6, y1: y(db), y2: y(db), class: db ? 'grade' : 'zero' }), s('text', { x: 28, y: y(db) + 4, 'text-anchor': 'end' }, `${db > 0 ? '+' : ''}${db}`))
+  resposta.forEach((r, i) => {
+    const t = Math.min(y(r.db), y(0)), h = Math.max(1, Math.abs(y(r.db) - y(0)))
+    svg.append(s('rect', { x: x(i) + 2, width: (L - 40) / resposta.length - 4, y: t, height: h, rx: 2, class: r.db >= 3 ? 'sobra' : 'normal' }))
+    if (i % 3 === 1) svg.append(s('text', { x: x(i) + (L - 40) / resposta.length / 2, y: A - 6, 'text-anchor': 'middle' }, r.f >= 1000 ? `${String(r.f / 1000).replace('.', ',')}k` : r.f))
+  })
+  return svg
+}
+
+function telaDasCaixas(v) {
+  const c = v.caixas
+  const ocupada = c.fase !== 'parada', parado = !v.pronta || !v.rede || ocupada || !['parada', 'proposta', 'pronta'].includes(v.passagem.fase)
+  const canais = v.canais.map((x) => [Number(x.id.slice(2)), `${Number(x.id.slice(2))} ${x.nome}`])
+  micDaSala ??= Number(v.canais.find((x) => /over/i.test(x.nome))?.id.slice(2) || 1)
+  return [
+    ...(c.erro ? [el('p', { class: 'faixa', role: 'alert' }, c.erro)] : []), ...(c.aviso ? [el('p', { class: 'faixa', role: 'status' }, c.aviso)] : []),
+    ...(!v.rede ? [el('p', { class: 'faixa' }, 'As caixas precisam da mesa na rede.')] : []),
+    el('section', { class: 'cartao' }, el('h2', {}, 'Som das caixas na sala'),
+      el('ol', { class: 'passos' }, el('li', {}, 'Ponha um microfone onde fica o público, na altura do ouvido. Um over serve.'),
+        el('li', {}, 'Peça silêncio. O programa cala esse microfone nas caixas e nos retornos enquanto mede.'),
+        el('li', {}, 'O ruído começa quase mudo. Aumente aos poucos, até ficar no volume de uma conversa alta.')),
+      el('div', { class: 'linha' }, 'Microfone:', escolha('Microfone da sala', micDaSala, canais, (x) => { micDaSala = Number(x); desenhar() }),
+        'Ruído:', botao('−', () => fazer('volumeDoRuido', { passo: -1 }), { desligado: ocupada }), el('span', { class: 'num' }, `${c.volume} dB`), botao('+', () => fazer('volumeDoRuido', { passo: 1 }), { desligado: ocupada })),
+      el('div', { class: 'linha' }, botao(c.fase === 'medindo' ? 'Medindo…' : 'Tocar e medir', () => fazer('medirCaixas', { mic: micDaSala }), { principal: true, desligado: parado }),
+        c.fase === 'medindo' && botao('Parar', () => fazer('parar'))),
+      c.resposta && grafico(c.resposta),
+      c.resposta && (c.cortes.length ? el('div', { style: 'display:grid;gap:10px' },
+        el('p', {}, 'Sugiro cortar no EQ do PA: ', el('strong', {}, c.cortes.map((k) => `${k.f >= 1000 ? `${String(k.f / 1000).replace('.', ',')} kHz` : `${k.f} Hz`} em ${String(k.g).replace('.', ',')} dB`).join(', ')), '. Só corto; buraco no som se resolve mudando a caixa de lugar.'),
+        el('div', { class: 'linha' }, botao('Aplicar no PA', () => fazer('aplicarCortes'), { principal: true, desligado: parado })))
+        : el('p', {}, 'Nada sobrando a ponto de precisar de corte.'))),
+    el('section', { class: 'cartao' }, el('h2', {}, 'Microfonia'),
+      el('p', {}, 'Enquanto estiver apitando, escolha um microfone que pegue o apito e procure.'),
+      el('div', { class: 'linha' }, escolha('Microfone que ouve o apito', micDoApito, canais, (x) => { micDoApito = Number(x); desenhar() }),
+        botao(c.fase === 'ouvindo' ? 'Ouvindo…' : 'Procurar o apito', () => fazer('procurarApito', { canal: micDoApito }), { desligado: parado })),
+      c.apito && el('div', { class: 'linha' }, el('strong', {}, `Apito em ${c.apito.f} Hz.`), 'Cortar 4 dB no',
+        escolha('Onde cortar', saidaDoApito, [[0, 'PA'], ...v.retornos.map((r) => [r.r, `retorno de ${r.nome}`])], (x) => { saidaDoApito = Number(x); desenhar() }),
+        botao('Cortar', () => fazer('cortarApito', { saida: saidaDoApito }), { principal: true, desligado: parado }))),
+    ...(c.feitos.length ? [el('section', { class: 'cartao' }, el('h2', {}, 'Feito aqui'), el('ul', { class: 'passos' }, c.feitos.map((f) => el('li', {}, f))),
+      el('div', { class: 'linha' }, botao('Desfazer o último', () => fazer('desfazerCaixas'), { desligado: parado })))] : []),
+  ]
+}
+
+const pintor = redesenhar(tela, montar)
+const desenhar = () => { if (visao) pintor.aplicar([visao, noAr, recado, aba, micDaSala, micDoApito, saidaDoApito, [...desmarcados], visao.passagem?.fase === 'gravando' ? Math.floor(agora() / 500) : 0]) }
+
+function montar() {
+  const v = visao
+  const avisos = [
+    !noAr && 'O Stryx Mesa fechou. Abra de novo pelo ícone.',
+    noAr && !v.usb && 'Ligue o cabo USB da mesa neste Mac.',
+    noAr && !v.lidaEm && !v.lendo && 'Ainda não achei a mesa na rede. Ligue ela no mesmo roteador deste Mac, ou entre por um minuto no Wi-Fi da própria mesa (MR18-…).',
+    noAr && v.lendo && !v.lidaEm && 'Lendo a mesa…',
+    noAr && v.lidaEm && !v.rede && `A mesa saiu da rede. Tudo continua funcionando pela USB, com a leitura das ${hora(v.lidaEm)}. Se alguém mexer pelo M-AIR Edit, leia de novo.`,
+    recado, ...(v.recados || []),
+  ].filter(Boolean)
+
+  return [
+    el('div', { class: 'topo' }, el('h1', { class: 'titulo' }, 'Stryx Mesa'),
+      el('div', { class: 'linha' }, luz(v.usb, 'USB ligada', 'USB solta'), luz(v.rede, v.modelo?.nome || 'na rede', 'fora da rede'),
+        v.lidaEm && el('span', { class: 'sub' }, `lida às ${hora(v.lidaEm)}`))),
+    ...(avisos.length ? [el('div', { style: 'display:grid;gap:8px', role: 'status' }, avisos.map((a) => el('p', { class: 'faixa' }, a)))] : []),
+    ...(v.emAberto ? [el('div', { class: 'faixa fala pedido' }, 'O programa fechou no meio de uma fala ou medição. Um canal pode ter ficado fora do lugar.',
+      el('button', { class: 'btn pequeno', type: 'button', disabled: !v.pronta, onclick: () => fazer('devolver', {}, 'Devolvido.') }, 'Devolver como estava'))] : []),
+    ...(v.fala ? [el('p', { class: 'faixa fala' }, `${v.fala.nome} está falando com a banda.`)] : []),
+    ...v.pedidos.map((p) => el('div', { class: 'cartao pedido' }, el('strong', {}, `Um celular quer usar o retorno de ${p.nome}`),
+      el('div', { class: 'linha' },
+        el('button', { class: 'btn principal', type: 'button', onclick: () => fazer('liberar', { id: p.id, sim: true }) }, 'Liberar'),
+        el('button', { class: 'btn', type: 'button', onclick: () => fazer('liberar', { id: p.id, sim: false }) }, 'Recusar')))),
+    el('div', { class: 'abas', role: 'tablist' }, [['ensaio', 'Retornos'], ['passagem', 'Passagem de som'], ['caixas', 'Caixas']].map(([id, t]) =>
+      el('button', { class: 'btn', type: 'button', role: 'tab', 'aria-selected': String(aba === id), onclick: () => { aba = id; desenhar() } }, t))),
+    ...(aba === 'passagem' ? telaDaPassagem(v) : aba === 'caixas' ? telaDasCaixas(v) : telaDoEnsaio(v)),
+  ]
+}
+
+ouvir('/api/mac/ouvir', (v) => {
+  visao = v
+  noAr = true
+  if (repetir && v.passagem.fase === 'pronta' && v.passagem.canal === repetir) { const n = repetir; repetir = null; fazer('gravarCanal', { canal: n }) }
+  desenhar()
+}, () => { noAr = false; desenhar() })
+setInterval(() => { if (visao?.passagem?.fase === 'gravando') desenhar() }, 500) // contagem regressiva
 document.addEventListener('change', () => document.activeElement?.blur())

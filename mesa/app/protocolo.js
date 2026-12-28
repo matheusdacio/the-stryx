@@ -90,6 +90,15 @@ export function abrir(buf) {
   }
 }
 
+// Medidores (/meters/N): inteiros de 16 bits em 1/256 de dB
+export function abrirMedidor(buf) {
+  const i = buf.indexOf(',b\0\0', 0, 'latin1')
+  if (i < 0 || !buf.toString('latin1', 0, 8).startsWith('/meters/')) return null
+  const n = buf.readInt32LE(i + 8)
+  if (n < 1 || i + 12 + n * 2 > buf.length) return null
+  return { endereco: buf.toString('latin1', 0, buf.indexOf(0)), valores: Array.from({ length: n }, (_, k) => buf.readInt16LE(i + 12 + k * 2) / 256) }
+}
+
 // ── Avisos da mesa pela USB (Control Change, canal MIDI 1 = faders) ──
 export function faderesDoMidi(bytes) {
   const achados = []

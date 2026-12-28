@@ -8,9 +8,13 @@ import { homedir, networkInterfaces } from 'node:os'
 import { extname, join } from 'node:path'
 import process from 'node:process'
 import { fileURLToPath } from 'node:url'
+import { TIPOS as INSTRUMENTOS } from './analise.js'
 import { Banda } from './banda.js'
+import { Caixas } from './caixas.js'
 import { Mesa } from './mesa.js'
+import { Passagem } from './passagem.js'
 import { RETORNOS } from './protocolo.js'
+import { Som } from './som.js'
 import { Usb } from './usb.js'
 
 const AQUI = fileURLToPath(new URL('.', import.meta.url))
@@ -34,10 +38,12 @@ const meuIp = () => {
   return (privado.find(({ nome }) => nome.startsWith('en')) || privado[0] || ips[0])?.ip || null
 }
 
-export async function iniciar({ porta = 4747, pasta, comandoUsb, alvos, conferirMs, desenharQr }) {
+export async function iniciar({ porta = 4747, pasta, comandoUsb, alvos, conferirMs, desenharQr, som, tempos }) {
   mkdirSync(pasta, { recursive: true })
   const mesa = new Mesa({ usb: new Usb(comandoUsb), pasta, alvos, conferirMs })
   const banda = new Banda(pasta, mesa)
+  const passagem = new Passagem({ mesa, som, ...tempos })
+  const caixas = new Caixas({ mesa, som, ...tempos })
   const ouvintes = new Set() // { res, token, mac }
   const recados = []
 
@@ -50,7 +56,7 @@ export async function iniciar({ porta = 4747, pasta, comandoUsb, alvos, conferir
     return qr
   }
   const visao = (o) => (o.mac
-    ? { ...banda.visaoDoMac(conectados()), qr: endereco(), recados: recados.slice(-5) }
+    ? { ...banda.visaoDoMac(conectados()), qr: endereco(), recados: recados.slice(-5), passagem: passagem.visao(), caixas: caixas.visao() }
     : banda.visaoDoCelular(o.token))
   let espera = null
   const avisar = () => {
@@ -60,6 +66,8 @@ export async function iniciar({ porta = 4747, pasta, comandoUsb, alvos, conferir
     }, 60)
   }
   mesa.on('mudou', avisar)
+  passagem.on('mudou', avisar)
+  caixas.on('mudou', avisar)
   mesa.on('aviso', (t) => { recados.push(t); avisar() })
   const pulso = setInterval(avisar, 4000)
 
@@ -82,6 +90,14 @@ export async function iniciar({ porta = 4747, pasta, comandoUsb, alvos, conferir
     comeco: (token, _, a) => (mesa.pronta ? { ok: true, n: mesa.voltarAoComeco(a.retorno) } : { erro: mesa.motivo }),
     sair: (token) => { mesa.soltar(token); banda.liberar(token, false); return { ok: true } },
   }
+  const numeroDoCanal = (n) => {
+    if (!Number.isInteger(n) || n < 1 || n > 16) throw new Error('Canal inválido.')
+    return n
+  }
+  const umDeCadaVez = (outra) => {
+    if (outra.ocupada) throw new Error('Espere terminar o que está em andamento.')
+    return true
+  }
   const SEM_LIBERACAO = new Set(['pedir', 'sair'])
   // Ações da tela do Mac
   const mac = {
@@ -100,7 +116,31 @@ export async function iniciar({ porta = 4747, pasta, comandoUsb, alvos, conferir
     },
     ler: async () => (mesa.naRede && await mesa.ler() ? { ok: true } : { erro: 'Não achei a mesa na rede.' }),
     comeco: () => (mesa.pronta ? { ok: true, n: mesa.voltarAoComeco() } : { erro: mesa.motivo }),
-    devolverFala: () => ({ ok: mesa.devolverFalaPerdida() }),
+    devolver: () => ({ ok: mesa.devolverEmAberto() }),
+    // Demoram: respondem na hora e o andamento vai pela tela
+    ...Object.fromEntries(Object.entries({
+      gravarCanal: ({ canal }) => umDeCadaVez(caixas) && passagem.comecar(numeroDoCanal(canal)),
+      ouvirCanal: ({ qual }) => umDeCadaVez(caixas) && passagem.ouvir(qual === 'depois' ? 'depois' : 'antes'),
+      aplicarCanal: ({ quais }) => umDeCadaVez(caixas) && passagem.aplicar(Array.isArray(quais) ? quais : []),
+      desfazerCanal: ({ canal }) => umDeCadaVez(caixas) && passagem.desfazer(numeroDoCanal(canal)),
+      medirCaixas: ({ mic }) => umDeCadaVez(passagem) && caixas.medir(numeroDoCanal(mic)),
+      aplicarCortes: () => umDeCadaVez(passagem) && caixas.aplicarCortes(),
+      procurarApito: ({ canal }) => umDeCadaVez(passagem) && caixas.procurarApito(numeroDoCanal(canal)),
+      cortarApito: ({ saida }) => umDeCadaVez(passagem) && caixas.cortarApito([0, ...RETORNOS].includes(saida) ? saida : 0),
+      desfazerCaixas: () => umDeCadaVez(passagem) && caixas.desfazer(),
+    }).map(([nome, fazer]) => [nome, async (corpo) => {
+      const falhou = (async () => { await fazer(corpo) })().then(() => null, (e) => e.message)
+      const erro = await Promise.race([falhou, new Promise((ok) => setTimeout(ok, 30))])
+      return erro ? { erro } : { ok: true }
+    }])),
+    tipoDoCanal: ({ canal, tipo }) => {
+      if (!Object.hasOwn(INSTRUMENTOS, tipo)) return { erro: 'Instrumento inválido.' }
+      passagem.tipos[numeroDoCanal(canal)] = tipo
+      return { ok: true }
+    },
+    fecharCanal: () => { if (!passagem.ocupada) passagem.zerar(); return { ok: true } },
+    volumeDoRuido: ({ passo }) => { caixas.mudarVolume(passo > 0 ? 3 : -3); return { ok: true } },
+    parar: () => { som.parar(); return { ok: true } },
   }
 
   const responder = (res, codigo, corpo) => {
@@ -165,9 +205,10 @@ export async function iniciar({ porta = 4747, pasta, comandoUsb, alvos, conferir
     clearTimeout(espera)
     for (const o of ouvintes) o.res.end()
     servidor.close()
+    if (passagem.ocupada || caixas.ocupada) som.parar()
     await mesa.fechar()
   }
-  return { mesa, banda, servidor, fechar, porta: servidor.address().port }
+  return { mesa, banda, passagem, caixas, servidor, fechar, porta: servidor.address().port }
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
@@ -177,7 +218,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const desenharQr = (t) => execFileSync(ponte, ['qr', t], { encoding: 'utf8' }).trim().split('\n')
   const porta = Number(process.env.STRYX_PORTA) || 4747
   try {
-    const app = await iniciar({ porta, pasta, comandoUsb: [ponte], desenharQr })
+    const app = await iniciar({ porta, pasta, comandoUsb: [ponte], desenharQr, som: new Som(ponte, pasta) })
     const local = `http://localhost:${app.porta}/mac`
     console.log(`\nStryx Mesa ligado.\n  Tela do Mac: ${local}\n  Pra fechar: Ctrl+C nesta janela\n`)
     if (!process.env.STRYX_SEM_ABRIR) spawn('open', [local], { stdio: 'ignore' })

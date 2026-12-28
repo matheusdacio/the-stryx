@@ -83,3 +83,19 @@ select, input[type='number'] { background: var(--surface2); border: 1px solid va
 .abas { display: flex; gap: 6px; }
 .abas .btn[aria-selected='true'] { border-color: var(--red); }
 @media (max-width: 760px) { .colunas { grid-template-columns: 1fr; } .mac { padding: 14px; } .rolar { overflow-x: auto; } }
+
+/* ── Passagem de som e caixas ── */
+.colunas.passagem { grid-template-columns: 330px 1fr; }
+.canais { display: grid; gap: 6px; }
+.canal { display: grid; grid-template-columns: 1fr 130px; gap: 8px; align-items: center; }
+.canal .btn { text-align: left; }
+.canal.atual .btn { border-color: var(--red); }
+.conta { font-size: 3rem; font-weight: 800; }
+.item { display: grid; grid-template-columns: 22px 1fr; gap: 10px; align-items: start; padding: 12px; border: 1px solid var(--border); border-radius: var(--radius); cursor: pointer; }
+.item input { width: 18px; height: 18px; margin-top: 2px; accent-color: var(--red); }
+.passos { padding-left: 20px; display: grid; gap: 4px; }
+.grafico { width: 100%; max-width: 760px; }
+.grafico text { fill: var(--text-muted); font-size: 11px; }
+.grafico .grade { stroke: var(--border); } .grafico .zero { stroke: var(--border-strong); }
+.grafico .normal { fill: #4b5563; } .grafico .sobra { fill: var(--yellow); }
+@media (max-width: 760px) { .colunas.passagem { grid-template-columns: 1fr; } }

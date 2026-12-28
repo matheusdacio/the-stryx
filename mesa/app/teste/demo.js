@@ -8,7 +8,7 @@ import { join } from 'node:path'
 import process from 'node:process'
 import { fileURLToPath } from 'node:url'
 import { compilarPonte, iniciar } from '../servidor.js'
-import { Simulada } from './simulada.js'
+import { Simulada, SomFalso } from './simulada.js'
 
 const sim = new Simulada()
 await sim.pronta
@@ -17,8 +17,10 @@ usb.on('message', (m) => { if (m.toString() !== 'oi') sim.usb(m.toString()) })
 await new Promise((ok) => usb.bind(0, '127.0.0.1', ok))
 const pasta = mkdtempSync(join(tmpdir(), 'stryx-demo-'))
 const ponte = compilarPonte(pasta)
+const som = new SomFalso(sim)
+som.nivel = { 8: -22, 1: 2, 13: -18 }
 const app = await iniciar({
-  porta: Number(process.env.STRYX_PORTA) || 4748, pasta, alvos: [{ host: '127.0.0.1', porta: sim.porta }],
+  porta: Number(process.env.STRYX_PORTA) || 4748, pasta, som, tempos: { trechoSeg: 0.4, ruidoSeg: 4 }, alvos: [{ host: '127.0.0.1', porta: sim.porta }],
   comandoUsb: [process.execPath, fileURLToPath(new URL('./ponte-falsa.js', import.meta.url)), String(usb.address().port)],
   desenharQr: (t) => execFileSync(ponte, ['qr', t], { encoding: 'utf8' }).trim().split('\n'),
 })

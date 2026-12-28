@@ -9,9 +9,10 @@ import { mkdirSync, writeFileSync, readFileSync, rmSync, existsSync } from 'node
 import { networkInterfaces } from 'node:os'
 import { join } from 'node:path'
 import {
-  COMPLETO, ESSENCIAIS, FONTES, PORTA, RETORNOS, abrir, envio, faderDoCanal, montar, paraDb, paraNivel,
-  podeGravar, pontoDoEnvio, textoUsb,
+  COMPLETO, ESSENCIAIS, FONTES, PORTA, RETORNOS, abrir, abrirMedidor, envio, faderDoCanal, montar, paraDb, paraNivel,
+  podeGravar, pontoDoEnvio,
 } from './protocolo.js'
+import { inteiro, podeRegular, textoDe } from './regulagem.js'
 
 const PASSO_MS = 50
 const SUBIDA_DB_POR_SEG = 12 // descer é na hora; subir é suave, pra não assustar o ouvido
@@ -63,6 +64,8 @@ export class Mesa extends EventEmitter {
     this.ouvidaEm = 0
     this.fala = null
     this.arquivoDaFala = join(pasta, 'fala-em-aberto.json')
+    this.arquivoDoEmprestimo = join(pasta, 'regulagem-em-aberto.json')
+    this.emprestados = null
     mkdirSync(join(pasta, 'leituras'), { recursive: true })
 
     this.rede = dgram.createSocket('udp4')
@@ -108,6 +111,8 @@ export class Mesa extends EventEmitter {
   }
 
   receber(buf, de) {
+    const medidor = abrirMedidor(buf)
+    if (medidor) { this.emit(medidor.endereco, medidor.valores); return }
     const m = abrir(buf)
     if (!m || !m.valores.length) return
     if (m.endereco === '/xinfo') {
@@ -195,9 +200,9 @@ export class Mesa extends EventEmitter {
   }
 
   // ── USB: gravar ───────────────────────────────────────────────────
-  gravar(endereco, v) {
-    if (!podeGravar(endereco)) throw new Error(`Não mudo ${endereco}`)
-    if (!this.pronta || !this.usb.enviar(textoUsb(endereco, v))) return false
+  gravar(endereco, v, tecnico = false) {
+    if (!podeGravar(endereco) && !(tecnico && podeRegular(endereco))) throw new Error(`Não mudo ${endereco}`)
+    if (!this.pronta || !this.usb.enviar(textoDe(endereco, v))) return false
     this.valores.set(endereco, v)
     this.mudados.add(endereco)
     this.escritoEm.set(endereco, Date.now())
@@ -215,9 +220,9 @@ export class Mesa extends EventEmitter {
       const real = lidos.get(endereco)
       const queria = this.valores.get(endereco)
       if (real === undefined || this.conferencias.has(endereco) || this.alvos.has(endereco)) return
-      if (Math.abs(real - queria) <= 0.007) {
+      if (Math.abs(real - queria) <= (inteiro(endereco) ? 0 : 0.007)) {
         if (!this.fala?.salvo.has(endereco)) this.valores.set(endereco, real)
-      } else if (tentativa < 3 && this.usb.enviar(textoUsb(endereco, queria))) {
+      } else if (tentativa < 3 && this.usb.enviar(textoDe(endereco, queria))) {
         this.conferirDepois(endereco, tentativa + 1)
       } else {
         this.valores.set(endereco, real)
@@ -260,7 +265,7 @@ export class Mesa extends EventEmitter {
     let n = 0
     for (const e of this.mudados) {
       if (!dele(e) || !this.comeco.has(e) || this.valores.get(e) === this.comeco.get(e)) continue
-      if (this.levar(e, this.comeco.get(e))) n++
+      if (podeGravar(e) ? this.levar(e, this.comeco.get(e)) : this.gravar(e, this.comeco.get(e), true)) n++
     }
     return n
   }
@@ -311,18 +316,87 @@ export class Mesa extends EventEmitter {
     return true
   }
 
-  // O programa caiu no meio de uma fala: o técnico decide devolver
-  get falaPerdida() { return !this.fala && existsSync(this.arquivoDaFala) }
-  devolverFalaPerdida() {
-    if (!this.falaPerdida || !this.pronta) return false
-    for (const [e, v] of JSON.parse(readFileSync(this.arquivoDaFala, 'utf8')).salvo) this.gravar(e, v)
+  // O programa caiu no meio de uma fala ou medição: o técnico decide devolver
+  get emAberto() {
+    return (!this.fala && existsSync(this.arquivoDaFala)) || (!this.emprestados && existsSync(this.arquivoDoEmprestimo))
+  }
+  devolverEmAberto() {
+    if (!this.emAberto || !this.pronta) return false
+    const ler = (a) => (existsSync(a) ? JSON.parse(readFileSync(a, 'utf8')) : null)
+    for (const [e, v] of [...(ler(this.arquivoDaFala)?.salvo || []), ...(ler(this.arquivoDoEmprestimo) || [])]) this.gravar(e, v, true)
     rmSync(this.arquivoDaFala, { force: true })
+    rmSync(this.arquivoDoEmprestimo, { force: true })
     this.emit('mudou')
     return true
   }
 
+  // ── Parte técnica: só a tela do Mac chega aqui ────────────────────
+  // Lê ajustes que não estão na leitura do dia a dia, antes de mexer neles
+  async conhecer(enderecos) {
+    const { lidos, falta } = await this.consultar(enderecos)
+    if (falta.size) throw new Error('A mesa não respondeu tudo pela rede. Tente de novo.')
+    for (const [e, v] of lidos) {
+      this.valores.set(e, v)
+      if (!this.comeco.has(e)) this.comeco.set(e, v)
+    }
+    return lidos
+  }
+
+  // Grava e confere pela rede antes de seguir. Devolve o que a mesa recusou
+  async aplicar(pares) {
+    let falta = pares
+    for (let i = 0; i < 4 && falta.length; i++) {
+      for (const [e, v] of falta) {
+        this.alvos.delete(e)
+        if (!this.gravar(e, v, true)) throw new Error(this.motivo || 'A mesa saiu da USB.')
+        await new Promise((ok) => setTimeout(ok, 4))
+      }
+      await new Promise((ok) => setTimeout(ok, 120))
+      const { lidos } = await this.consultar(falta.map(([e]) => e))
+      falta = falta.filter(([e, v]) => !lidos.has(e) || Math.abs(lidos.get(e) - v) > (inteiro(e) ? 0 : 0.007))
+      for (const [e, v] of lidos) if (!falta.some(([f]) => f === e)) this.valores.set(e, v)
+    }
+    this.emit('mudou')
+    return falta.map(([e]) => e)
+  }
+
+  // Mexe por um instante e devolve. O que estava fica guardado em arquivo,
+  // caso o programa caia no meio
+  async emprestar(enderecos, fazer) {
+    if (this.emprestados) throw new Error('Já tem uma medição em andamento.')
+    const antes = await this.conhecer(enderecos)
+    this.emprestados = [...antes]
+    const mudadosAntes = new Set(this.mudados)
+    writeFileSync(this.arquivoDoEmprestimo, JSON.stringify(this.emprestados))
+    try {
+      return await fazer(antes)
+    } finally {
+      const ficou = await this.aplicar(this.emprestados).catch(() => ['tudo'])
+      this.emprestados = null
+      if (!ficou.length) {
+        rmSync(this.arquivoDoEmprestimo, { force: true })
+        for (const e of enderecos) if (!mudadosAntes.has(e)) this.mudados.delete(e)
+      } else this.emit('aviso', 'Não consegui devolver tudo depois da medição. Use "Devolver como estava".')
+      this.emit('mudou')
+    }
+  }
+
+  async medidor(n, ms) {
+    const quadros = []
+    const pegar = (v) => quadros.push(v)
+    const assinar = () => this.endereco && this.rede.send(montar('/meters', `/meters/${n}`, 's'), this.endereco.porta, this.endereco.host, () => {})
+    this.on(`/meters/${n}`, pegar)
+    assinar()
+    const renovar = setInterval(assinar, 5000)
+    await new Promise((ok) => setTimeout(ok, ms))
+    clearInterval(renovar)
+    this.off(`/meters/${n}`, pegar)
+    return quadros
+  }
+
   async fechar() {
     this.soltar()
+    for (let i = 0; i < 40 && this.emprestados; i++) await new Promise((ok) => setTimeout(ok, 100))
     this.relogios.forEach(clearInterval)
     this.conferencias.forEach((t) => clearTimeout(t))
     await this.usb.fechar()

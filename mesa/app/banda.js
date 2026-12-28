@@ -118,7 +118,7 @@ export class Banda {
     const { mesa } = this
     return {
       pronta: mesa.pronta, motivo: mesa.motivo, usb: mesa.usb.ligada, rede: mesa.naRede, modelo: mesa.modelo,
-      lendo: Boolean(mesa.lendo), lidaEm: mesa.lidaEm, mudados: mesa.mudados.size, falaPerdida: mesa.falaPerdida,
+      lendo: Boolean(mesa.lendo), lidaEm: mesa.lidaEm, mudados: mesa.mudados.size, emAberto: mesa.emAberto,
       fala: mesa.fala ? { nome: mesa.fala.nome } : null, nivelDaFala: this.dados.nivelDaFala,
       retornos: RETORNOS.map((r) => ({
         r, nome: this.nomeDoRetorno(r), teto: this.teto(r), voz: this.canalDeVoz(r), volume: this.volume(r).v,

@@ -11,7 +11,8 @@ import { fileURLToPath } from 'node:url'
 import { alvosDaRede, proximoPasso } from '../mesa.js'
 import * as p from '../protocolo.js'
 import { iniciar } from '../servidor.js'
-import { Simulada } from './simulada.js'
+import { real } from '../regulagem.js'
+import { Simulada, SomFalso } from './simulada.js'
 
 const espera = (ms) => new Promise((ok) => setTimeout(ok, ms))
 async function ate(cond, ms = 6000, oque = 'condição') {
@@ -20,7 +21,7 @@ async function ate(cond, ms = 6000, oque = 'condição') {
 }
 const perto = (a, b, t = 0.002) => a === b || Math.abs(a - b) <= t
 
-let sim, app, pasta, usb, clienteUsb, base
+let sim, som, app, pasta, usb, clienteUsb, base
 const T1 = 'a'.repeat(32)
 const T2 = 'b'.repeat(32)
 async function api(caminho, corpo = {}, token = T1, extra = {}) {
@@ -36,9 +37,10 @@ before(async () => {
   usb = dgram.createSocket('udp4')
   usb.on('message', (m, de) => { clienteUsb = de; if (m.toString() !== 'oi') sim.usb(m.toString()) })
   await new Promise((ok) => usb.bind(0, '127.0.0.1', ok))
+  som = new SomFalso(sim)
   pasta = mkdtempSync(join(tmpdir(), 'stryx-'))
   app = await iniciar({
-    porta: 0, pasta, conferirMs: 120, alvos: [{ host: '127.0.0.1', porta: sim.porta }],
+    porta: 0, pasta, conferirMs: 120, som, tempos: { trechoSeg: 0.3, assentarMs: 20, ruidoSeg: 4 }, alvos: [{ host: '127.0.0.1', porta: sim.porta }],
     comandoUsb: [process.execPath, fileURLToPath(new URL('./ponte-falsa.js', import.meta.url)), String(usb.address().port)],
   })
   base = `http://localhost:${app.porta}`
@@ -172,4 +174,80 @@ test('guarda cópia da mesa a cada leitura', async () => {
   await ate(() => readdirSync(dir).length > 0, 15000, 'cópia em arquivo')
   const c = JSON.parse(readFileSync(join(dir, readdirSync(dir)[0]), 'utf8'))
   assert.ok(Object.keys(c.valores).length > 300)
+})
+
+// ── Passagem de som e caixas ────────────────────────────────────────
+const parada = (x) => ate(() => !x.ocupada, 12000, 'terminar')
+const iguais = (a, b, menos = []) => [...a].filter(([e, v]) => !perto(b.get(e), v, 0.004) && !menos.includes(e)).map(([e, v]) => [e, v, b.get(e)])
+
+test('passagem: mede, propõe e não muda nada até aplicar', async () => {
+  sim.estado.set('/ch/08/dyn/on', 0)
+  const antes = new Map(sim.estado)
+  som.nivel[8] = -25 // baixo chegando baixo
+  assert.equal((await api('mac/gravarCanal', { canal: 8 })).codigo, 200)
+  await parada(app.passagem)
+  const v = app.passagem.visao()
+  assert.equal(v.fase, 'proposta', v.erro)
+  assert.deepEqual(v.itens.map((i) => i.id), ['ganho', 'corte', 'compressor'])
+  assert.equal(v.itens[0].depois, '34 dB')
+  assert.deepEqual(iguais(antes, sim.estado), [], 'mexeu antes da hora')
+  assert.equal(som.tocados.every((t) => t.estado.get('/ch/08/mix/on') === 0), true, 'a medição do compressor é muda')
+  assert.equal(existsSync(join(pasta, 'regulagem-em-aberto.json')), false)
+})
+test('passagem: ouvir antes e depois devolve o canal', async () => {
+  const antes = new Map(sim.estado)
+  for (const qual of ['antes', 'depois']) { await api('mac/ouvirCanal', { qual }); await parada(app.passagem); assert.equal(app.passagem.erro, null) }
+  assert.deepEqual(iguais(antes, sim.estado), [])
+  assert.equal(som.tocados.at(-1).estado.get('/ch/08/mix/on'), 1, 'agora é pra ouvir')
+})
+test('passagem: aplicar muda o ganho sem mudar o volume de ninguém', async () => {
+  const antes = new Map(sim.estado)
+  await api('mac/aplicarCanal', { quais: ['ganho', 'corte', 'compressor'] }); await parada(app.passagem)
+  assert.equal(app.passagem.fase, 'pronta', app.passagem.erro)
+  const g = real('/headamp/08/gain', sim.estado.get('/headamp/08/gain')) - 20
+  assert.ok(perto(g, 14, 0.3))
+  for (const e of ['/ch/08/mix/fader', '/ch/08/mix/01/level', '/ch/08/mix/06/level']) {
+    assert.ok(perto(p.paraDb(sim.estado.get(e)) + g, p.paraDb(antes.get(e)), 0.3), e)
+  }
+  assert.ok(sim.estado.get('/ch/08/dyn/on') === 1 && sim.estado.get('/ch/08/preamp/hpon') === 1)
+  const outros = [...sim.estado].filter(([e, v]) => antes.get(e) !== v && !/^\/(ch|headamp)\/08\//.test(e)).map(([e]) => e)
+  assert.deepEqual(outros, [], 'outros canais ficam como estavam')
+  await api('mac/desfazerCanal', { canal: 8 }); await parada(app.passagem)
+  assert.deepEqual(iguais(antes, sim.estado), [], 'desfazer volta tudo')
+})
+test('passagem: canal sem som avisa e não muda nada', async () => {
+  const antes = new Map(sim.estado); som.nivel[2] = null
+  await api('mac/gravarCanal', { canal: 2 }); await parada(app.passagem)
+  assert.match(app.passagem.erro, /Não chegou som/); assert.deepEqual(iguais(antes, sim.estado), [])
+})
+test('caixas: cala o microfone da sala, acha a sobra e devolve tudo', async () => {
+  const antes = new Map(sim.estado)
+  await api('mac/medirCaixas', { mic: 6 }); await parada(app.caixas)
+  assert.match(app.caixas.aviso || '', /Aumente um pouco/, 'começa baixo demais pra medir')
+  for (let i = 0; i < 6; i++) await api('mac/volumeDoRuido', { passo: 1 })
+  await api('mac/medirCaixas', { mic: 6 }); await parada(app.caixas)
+  const t = som.tocados.at(-1)
+  assert.equal(t.mic, 6); assert.equal(t.estado.get('/ch/06/mix/fader'), 0); assert.equal(t.estado.get('/ch/06/mix/03/level'), 0)
+  assert.ok(app.caixas.cortes.some((c) => c.f >= 200 && c.f <= 315), JSON.stringify(app.caixas.visao()))
+  assert.deepEqual(iguais(antes, sim.estado), [])
+})
+test('caixas: aplica só cortes no PA e desfaz', async () => {
+  const antes = new Map(sim.estado)
+  await api('mac/aplicarCortes'); await parada(app.caixas)
+  assert.equal(app.caixas.erro, null); assert.equal(sim.estado.get('/lr/eq/on'), 1)
+  const gs = [1, 2, 3, 4, 5, 6].map((b) => real(`/lr/eq/${b}/g`, sim.estado.get(`/lr/eq/${b}/g`)))
+  assert.ok(gs.every((g) => g <= 0.1 && g >= -6.1) && gs.some((g) => g < -2), gs.join())
+  await api('mac/desfazerCaixas'); await parada(app.caixas)
+  assert.deepEqual(iguais(antes, sim.estado), [])
+})
+test('microfonia: acha o apito e corta só no retorno escolhido', async () => {
+  const antes = new Map(sim.estado); som.apito = 2500; som.nivel[13] = -15
+  await api('mac/procurarApito', { canal: 13 }); await parada(app.caixas); som.apito = null
+  assert.ok(Math.abs(app.caixas.apito.f - 2500) < 15)
+  await api('mac/cortarApito', { saida: 3 }); await parada(app.caixas)
+  const mudou = [...sim.estado].filter(([e, v]) => antes.get(e) !== v).map(([e]) => e)
+  assert.ok(mudou.length > 0 && mudou.every((e) => e.startsWith('/bus/3/eq/')), mudou.join())
+})
+test('celular não alcança a parte técnica', async () => {
+  for (const a of ['gravarCanal', 'aplicarCanal', 'aplicarCortes', 'medirCaixas']) assert.equal((await api(a, { canal: 1 })).codigo, 404)
 })
