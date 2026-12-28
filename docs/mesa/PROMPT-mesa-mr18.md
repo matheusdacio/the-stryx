@@ -58,7 +58,7 @@ O que este plano diz sobre "canal 1" ou "canal 4" em testes anteriores vale para
 
 **Cores por família:** bateria azul (4), instrumentos e teclado verde (2), vozes magenta (5), retornos ciano (6), efeitos branco (7), Playlist amarelo (3), Main e Talkback vermelho (1). O Playlist é o retorno do efeito 4 com entrada USB: é por ele que sai a música do Mac. Pela USB a cor vai como número. O Stryx Mesa usa as mesmas.
 
-**Talkback do Cristiano:** ele quer um interruptor que mande o microfone ora para o canal 16, ora para a entrada 18. A 17/18 é de linha, e o microfone dele usa 42,5 dB de ganho no canal 16: pode chegar baixo demais. Na leitura, a 17 está com o ganho no máximo e a 18 não. Medir antes de comprar o interruptor. Alternativa no Stryx Mesa: botão ou pedal "Falar", que abre o canal 16 nos retornos e o fecha no PA enquanto estiver apertado.
+**Talkback do Cristiano:** ele quer um interruptor que mande o microfone ora para o canal 16, ora para a entrada 18. A 17/18 é de linha, e o microfone dele usa 42,5 dB de ganho no canal 16: pode chegar baixo demais. Na leitura, a 17 está com o ganho no máximo e a 18 não. Medir antes de comprar o interruptor. Alternativa no Stryx Mesa: botão ou pedal "Falar" (E3-8).
 
 **Grupos, refeitos em 28/12 sem mudar o volume de ninguém:**
 
@@ -152,6 +152,12 @@ Todo teste com som começa com o fone fora do ouvido.
 - **E3-5. Mesa fora do ar:** se o Mac perder a USB ou o celular perder o Mac, travar os faders e avisar "A mesa não está conectada". Pedido antigo não pode ser aplicado depois: ignorar os com mais de 10s.
 - **E3-6. Guardar e voltar:** "Salvar meu retorno" e "Usar o do último ensaio".
 - **E3-7. Gravação:** arrastando, no máximo 20 ajustes por segundo, mais um ao soltar. A mesa aplicou 61 em 0,67 s.
+
+- **E3-8. Botão "Falar"** para cada vocalista, na tela do próprio retorno (pedido do Cristiano em 28/12). Vale enquanto estiver apertado:
+  - fecha o fader do canal no PA e abre a voz nos retornos, no nível combinado. Os envios estão antes do fader, então os retornos continuam ouvindo. Não usar o mudo do canal: ele cala os retornos também;
+  - ao soltar, devolve fader e envios exatos de antes. Se o celular cair ou travar, solta sozinho em 2 segundos;
+  - uma pessoa por vez. As telas mostram quem está falando;
+  - aceita pedal Bluetooth ou USB ligado ao Mac, para quem está com as mãos ocupadas.
 
 ### Dados
 
