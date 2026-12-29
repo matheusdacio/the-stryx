@@ -1,6 +1,6 @@
 # Prompt: mesa MR-18 dentro do The Stryx
 
-> Plano de 28/12/2026, escrito sobre o commit `efce4ce` (branch `claude/mr-18-conexao-mixagem-a6a1d4`). **Aprovado em 28/12.** Etapas 2, 3 e 4 construídas no mesmo dia; em 29/12, a tela única do show, a troca por uma pessoa e o click individual. Ver `mesa/LEIA-ME.md`. O avanço automático pela mesa saiu do The Stryx: o som só avisa. Faltam publicar, a prova com a banda e o resto da Etapa 5.
+> Plano de 28/12/2026, escrito sobre o commit `efce4ce` (branch `claude/mr-18-conexao-mixagem-a6a1d4`). **Aprovado em 28/12.** Etapas 2, 3 e 4 construídas no mesmo dia; em 29/12, a tela única do show, a troca por quem for escolhido e o click individual. Ver `mesa/LEIA-ME.md`. O avanço automático pela mesa saiu do The Stryx: o som só avisa. Faltam publicar, a prova com a banda e o resto da Etapa 5.
 > Dá para colar inteiro numa sessão nova do Claude Code aberta neste projeto. Execute uma etapa por vez.
 
 ## Objetivo
@@ -254,7 +254,7 @@ Pela rede o valor vai em 0..1; pela USB, em dB no texto. O retorno de efeito ace
 
 ## Decisões do Cristiano
 
-- Todos os aparelhos andam juntos no modo palco, trocados por **uma pessoa** (29/12). Antes, o avanço seria automático na reta final; o Cristiano desistiu porque há paradas imprevistas e a mesa não reconhece a música.
+- Todos os aparelhos andam juntos no modo palco, e **quem pode trocar é configurável**, um ou vários (29/12; de início, todos). Antes, o avanço seria automático na reta final; o Cristiano desistiu porque há paradas imprevistas e a mesa não reconhece a música.
 - Depois da troca, as Observações da música anterior ficam à vista.
 - No show, uma tela só: músicas, retorno, Falar e click (29/12).
 - Click individual: só ouve e só vê quem ligou (29/12).

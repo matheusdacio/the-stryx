@@ -11,6 +11,7 @@ import { musicasComBloco } from '../../utils/blocos'
 import { getYouTubeId } from '../../utils/youtube'
 import { showToast } from '../../utils/toast'
 import { firstName } from '../../utils/members'
+import QuemTroca from './QuemTroca'
 
 export default function PerformanceMode({ event, onClose }) {
   useFecharComVoltar(onClose)
@@ -68,22 +69,36 @@ export default function PerformanceMode({ event, onClose }) {
   // se o líder editar o evento durante o show, um aviso oferece atualizar
   const [setlistAtivo, setSetlistAtivo] = useState(musicasComBloco(event))
   const [setlistAoVivo, setSetlistAoVivo] = useState(null)
-  // Música atual da banda, compartilhada no próprio evento. Uma pessoa troca
-  // pra todos (palco.condutor); os outros olham outra sem mexer em ninguém
+  // Música atual da banda, compartilhada no próprio evento. Quem pode
+  // trocar (todos, se ninguém configurou) leva todos os aparelhos junto
   const [palco, setPalco] = useState(null)
   // Endereço do Stryx Mesa, quando o evento foi levado pro show
   const [palcoDoShow, setPalcoDoShow] = useState(event.palcoDoShow || null)
+  const [trocam, setTrocam] = useState(event.trocam || null)
+  const possoTrocar = !trocam || trocam.includes(user.uid)
+  const [verQuemTroca, setVerQuemTroca] = useState(false)
+  // Acabou de chegar uma troca de outra pessoa (2s)
+  const ultimaTroca = useRef({ em: undefined, agora: false })
   useEffect(() => {
     return onSnapshot(doc(db, 'ensaios', event.id), (snap) => {
       if (!snap.exists()) return
       const dados = snap.data()
       setSetlistAoVivo(musicasComBloco({ id: snap.id, ...dados }))
-      setPalco(dados.palco || null)
+      const novo = dados.palco || null
+      const u = ultimaTroca.current
+      if (u.em !== undefined && novo?.em !== u.em) {
+        u.agora = true
+        clearTimeout(u.timer)
+        u.timer = setTimeout(() => { u.agora = false }, 2000)
+      }
+      u.em = novo?.em ?? null
+      setTrocam(dados.trocam || null)
+      setPalco(novo)
       setPalcoDoShow(dados.palcoDoShow || null)
     })
   }, [event.id])
-  // Quem não troca e vai olhar outra música sai do ao vivo ("Só eu").
-  // Voltar retoma a da banda
+  // Escolher pela lista ou arrastar a tela é só pra olhar ("Só eu"): não mexe
+  // na tela dos outros. Voltar retoma a da banda
   const [seguindo, setSeguindo] = useState(true)
   const repertorioMudou = setlistAoVivo &&
     JSON.stringify(setlistAoVivo.map((s) => s.id)) !== JSON.stringify(setlistAtivo.map((s) => s.id))
@@ -145,50 +160,42 @@ export default function PerformanceMode({ event, onClose }) {
     gravacao.catch(() => alert('Não deu pra salvar agora. Confere a internet e tenta de novo.'))
   }
 
-  const condutor = palco?.condutor || null
-  const euTroco = condutor?.uid === user.uid
-  const avisarFalha = () => showToast('Não deu pra levar a banda junto. Confere a internet.')
-
-  // Grava o alvo (a música), não "avança um": dois toques seguidos numa rede
-  // lenta chegam na mesma, sem pular uma
-  const moverPara = (novoIdx, { anteriorTocando = false } = {}) => {
+  // Grava o alvo (a música), não "avança um", e ignora quem apertou logo
+  // depois de outra pessoa: dois toques juntos no fim da música valem um
+  const levarTodos = (novoIdx, { anteriorTocando = false } = {}) => {
     const alvo = setlist[novoIdx]
     if (!alvo) return
-    setIdx(novoIdx)
-    if (!euTroco) {
-      setSeguindo(novoIdx === idxDoPalco)
+    if (palco?.por !== user.uid && ultimaTroca.current.agora) {
+      setSeguindo(true)
+      showToast(`${palco?.nome || 'Alguém'} já trocou.`)
       return
     }
+    setIdx(novoIdx)
     setSeguindo(true)
     updateDoc(doc(db, 'ensaios', event.id), {
-      'palco.songId': alvo.id, 'palco.idx': novoIdx, 'palco.anteriorTocando': anteriorTocando, 'palco.em': new Date().toISOString(),
-    }).catch(avisarFalha)
+      palco: {
+        songId: alvo.id, idx: novoIdx, anteriorTocando, em: new Date().toISOString(),
+        por: user.uid, nome: firstName(user.displayName || user.email),
+      },
+    }).catch(() => showToast('Não deu pra levar a banda junto. Confere a internet.'))
+  }
+  const olhar = (novoIdx) => {
+    if (!setlist[novoIdx]) return
+    setIdx(novoIdx)
+    setSeguindo(novoIdx === idxDoPalco)
   }
   // Avançar uma: a anterior pode ainda estar terminando, então o final
-  // dela fica à vista. Voltar ou pular pela lista não tem "anterior tocando"
-  const goNext = () => {
-    if (idxAtual < setlist.length - 1) moverPara(idxAtual + 1, { anteriorTocando: true })
+  // dela fica à vista
+  const andar = (passo) => {
+    if (seguindo && possoTrocar) levarTodos(idxAtual + passo, { anteriorTocando: passo === 1 })
+    else olhar(idxAtual + passo)
   }
-  const goPrev = () => {
-    if (idxAtual > 0) moverPara(idxAtual - 1)
-  }
+  const goNext = () => andar(1)
+  const goPrev = () => andar(-1)
 
-  // Um botão só: volta pra da banda, assume a troca ou passa a vez
-  const aoTocarNaTroca = () => {
-    if (!seguindo && !euTroco && idxDoPalco !== null) { setSeguindo(true); return }
-    if (euTroco) {
-      if (window.confirm('Passar a vez? Outra pessoa vai precisar assumir a troca das músicas.')) {
-        updateDoc(doc(db, 'ensaios', event.id), { 'palco.condutor': deleteField() }).catch(avisarFalha)
-      }
-      return
-    }
-    if (condutor && !window.confirm(`Trocar as músicas pra todos no lugar de ${condutor.nome}?`)) return
-    const daqui = setlist[idxAtual]
-    setSeguindo(true)
-    updateDoc(doc(db, 'ensaios', event.id), {
-      'palco.condutor': { uid: user.uid, nome: firstName(user.displayName || user.email) },
-      ...(idxDoPalco === null ? { 'palco.songId': daqui.id, 'palco.idx': idxAtual, 'palco.anteriorTocando': false, 'palco.em': new Date().toISOString() } : {}),
-    }).catch(avisarFalha)
+  const alternarSeguir = () => {
+    if (seguindo) setIdx(idxAtual) // o "só eu" começa de onde a banda está
+    setSeguindo(!seguindo)
   }
 
   // Final da anterior: some sozinho em 45s, ou no ✕
@@ -209,8 +216,8 @@ export default function PerformanceMode({ event, onClose }) {
     if (touchStartX.current === null) return
     const delta = e.changedTouches[0].clientX - touchStartX.current
     touchStartX.current = null
-    if (delta <= -60) goNext()
-    else if (delta >= 60) goPrev()
+    if (delta <= -60) olhar(idxAtual + 1)
+    else if (delta >= 60) olhar(idxAtual - 1)
   }
 
   // Teclado: setas navegam (Esc sai via useFecharComVoltar). Os handlers
@@ -271,15 +278,13 @@ export default function PerformanceMode({ event, onClose }) {
           {idxAtual + 1} / {setlist.length} <span aria-hidden="true">▾</span>
         </button>
         <button
-          className={`perf-sync ${seguindo || euTroco ? 'on' : 'solo'}`}
-          onClick={aoTocarNaTroca}
-          title={euTroco ? 'O que você troca aqui muda pra banda toda. Toque pra passar a vez'
-            : !seguindo && idxDoPalco !== null ? 'Só você está vendo esta música. Toque pra voltar pra da banda'
-              : 'Toque pra você trocar as músicas pra todos'}
+          className={`perf-sync ${seguindo ? 'on' : 'solo'}`}
+          onClick={alternarSeguir}
+          title={seguindo
+            ? `Todos juntos${possoTrocar ? ': Próxima e Anterior mudam a tela da banda toda' : ''}. Toque pra navegar só no seu aparelho`
+            : 'Só você está vendo esta música. Toque pra voltar pra da banda'}
         >
-          {euTroco ? '🔗 Você troca pra todos'
-            : !seguindo && idxDoPalco !== null ? '👤 Só eu · voltar'
-              : condutor ? `🔗 ${condutor.nome} troca` : '🔗 Eu troco pra todos'}
+          {seguindo ? '🔗 Todos juntos' : '👤 Só eu · voltar'}
         </button>
         <span className="perf-event-name">
           {event.type === 'apresentacao' ? '🎤' : '🎸'} {formatData(event.date, { curta: true })}
@@ -293,6 +298,10 @@ export default function PerformanceMode({ event, onClose }) {
         <a className="perf-show" href={palcoDoShow} target="_blank" rel="noreferrer">
           🎧 No show, use o palco da mesa: retorno, Falar e click
         </a>
+      )}
+
+      {possoTrocar && !seguindo && idxAtual !== idxDoPalco && (
+        <button type="button" className="perf-show" onClick={() => levarTodos(idxAtual)}>Levar todos pra esta</button>
       )}
 
       {repertorioMudou && (
@@ -312,7 +321,7 @@ export default function PerformanceMode({ event, onClose }) {
                 <li>
                   <button
                     className={`perf-lista-item ${i === idxAtual ? 'active' : ''}`}
-                    onClick={(e) => { e.stopPropagation(); moverPara(i); setMostrarLista(false) }}
+                    onClick={(e) => { e.stopPropagation(); olhar(i); setMostrarLista(false) }}
                   >
                     <span className="perf-lista-pos">{i + 1}</span>
                     {s.title}
@@ -321,6 +330,13 @@ export default function PerformanceMode({ event, onClose }) {
                 </li>
               </Fragment>
             ))}
+            {possoTrocar && (
+              <li onClick={(e) => e.stopPropagation()}>
+                {verQuemTroca
+                  ? <QuemTroca eventId={event.id} trocam={trocam} />
+                  : <button type="button" className="perf-show" onClick={() => setVerQuemTroca(true)}>Quem pode trocar: {trocam ? `${trocam.length} ${trocam.length === 1 ? 'pessoa' : 'pessoas'}` : 'todos'}</button>}
+              </li>
+            )}
           </ol>
         </div>
       )}

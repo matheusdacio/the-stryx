@@ -570,17 +570,19 @@ button { font-family: inherit; }
   background: rgba(99, 102, 241, 0.18); border: 1px solid var(--accent);
   color: #a5b4fc; cursor: pointer; white-space: nowrap;
 }
-/* Com a banda (ou trocando pra ela) × Só eu (olhando outra) */
+.perf-quem { border: 1px solid var(--border); border-radius: var(--radius); padding: 12px; display: grid; gap: 10px; color: var(--text); }
+.perf-quem label { display: flex; align-items: center; gap: 10px; min-height: 32px; }
+/* Todos juntos × Só eu (olhando outra) */
 .perf-sync {
   font-size: 0.78rem; font-weight: 700; padding: 5px 10px; border-radius: 999px;
   background: transparent; cursor: pointer; white-space: nowrap;
 }
 .perf-sync.on { border: 1px solid rgba(16, 185, 129, 0.5); color: var(--green); }
 .perf-sync.solo { border: 1px solid var(--yellow); color: var(--yellow); background: rgba(245, 158, 11, 0.1); }
-/* Atalho pro palco servido pelo Mac (Stryx Mesa) */
+/* Atalho pro palco servido pelo Mac (Stryx Mesa), e levar todos pra uma música */
 .perf-show {
   align-self: center; font-size: 0.85rem; padding: 8px 14px; border-radius: var(--radius); text-align: center;
-  border: 1px solid var(--border); color: var(--text); text-decoration: none; background: var(--surface);
+  border: 1px solid var(--border); color: var(--text); text-decoration: none; background: var(--surface); cursor: pointer;
 }
 /* Final da música anterior, enquanto a banda ainda termina ela */
 .perf-fim-anterior {

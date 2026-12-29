@@ -80,8 +80,6 @@ async function abrirArquivo(e) {
 function telaDoShow(v) {
   const s = v.show, c = v.click
   const atual = lista.musicas[s.atual], proxima = lista.musicas[s.atual + 1]
-  const celulares = v.retornos.flatMap((r) => r.aparelhos.map((a) => [a.id, r.nome]))
-  const quem = s.condutor ? `${s.condutor.nome} troca as músicas pra todos.` : 'Ninguém no celular assumiu a troca. Só este Mac troca.'
   const arquivo = el('label', { class: 'btn' }, s.total ? 'Abrir outro arquivo de show' : 'Abrir arquivo de show', el('input', { type: 'file', accept: '.json,application/json', class: 'escondido', onchange: abrirArquivo }))
   return [el('div', { class: 'colunas' },
     el('section', { class: 'cartao' }, el('h2', {}, 'Celulares da banda'),
@@ -98,9 +96,10 @@ function telaDoShow(v) {
           el('button', { class: 'btn principal', type: 'button', disabled: !proxima, onclick: () => fazer('trocarMusica', { indice: s.atual + 1 }) }, 'Próxima pra todos ›'),
           escolha('Ir pra música', s.atual, lista.musicas.map((x, i) => [i, `${i + 1}. ${x.titulo}`]), (x) => fazer('trocarMusica', { indice: Number(x) }))),
         el('div', { class: 'linha' }, arquivo)),
-      el('section', { class: 'cartao' }, el('h2', {}, 'Quem troca as músicas'), el('p', {}, quem),
-        el('div', { class: 'linha' }, escolha('Quem troca as músicas', celulares.find(([, n]) => n === s.condutor?.nome)?.[0] || '', [['', 'Só este Mac'], ...celulares], (x) => fazer('condutor', { id: x || null }))),
-        el('label', { class: 'linha' }, el('input', { type: 'checkbox', checked: s.avisar, onchange: (e) => fazer('avisoDoFim', { avisar: e.target.checked }) }), 'Avisar quem troca quando parecer que a música acabou'),
+      el('section', { class: 'cartao' }, el('h2', {}, 'Quem pode trocar as músicas'),
+        el('div', { class: 'linha' }, v.retornos.map((r) => el('label', { class: 'marca' }, el('input', { type: 'checkbox', checked: r.troca, onchange: (e) => fazer('configurar', { retorno: r.r, troca: e.target.checked }) }), r.nome))),
+        el('p', { class: 'sub' }, 'Quem está marcado troca pra todos. Quem não está só espia, sem mexer na tela de ninguém. Este Mac sempre troca.'),
+        el('label', { class: 'linha' }, el('input', { type: 'checkbox', checked: s.avisar, onchange: (e) => fazer('avisoDoFim', { avisar: e.target.checked }) }), 'Avisar quando parecer que a música acabou'),
         s.avisar && el('div', { class: 'linha' }, 'Conta como silêncio abaixo de', escolha('Limite do silêncio', s.limiar, comAtual([-55, -50, -45, -40, -35, -30], s.limiar), (x) => fazer('avisoDoFim', { limiar: Number(x) })),
           el('span', { class: 'sub num' }, `agora: ${s.nivel} dB`)),
         el('p', { class: 'sub' }, 'É só um aviso. A música nunca troca sozinha.')),

@@ -6,8 +6,8 @@ A tela única da banda no show, sem internet: músicas, retorno, Falar e click. 
 
 1. Mac na USB da mesa. Mac e mesa no roteador da banda.
 2. **Feche o M-AIR Edit.** Com os dois abertos, os overs (canais em par) podem ficar oscilando.
-3. Dois cliques em `Stryx Mesa.command`. O navegador abre a tela do Mac.
-4. Na primeira vez o Mac pede duas permissões para o Terminal: rede local e microfone. A rede acha a mesa; o microfone é como o som dela chega.
+3. Abra o aplicativo **Stryx Mesa**. O navegador abre a tela do Mac. Deixe o aplicativo aberto enquanto a banda usa, e saia pelo botão Encerrar.
+4. Na primeira vez o Mac pede duas permissões: rede local e microfone. A rede acha a mesa; o microfone é como o som dela chega.
 
 Abrir não muda nada na mesa. Se ela não aparecer, entre por um minuto no Wi-Fi dela (`MR18-…`): o programa lê tudo, e depois é só voltar. O controle é sempre pela USB.
 
@@ -20,8 +20,8 @@ No The Stryx, neste Mac e com o Stryx Mesa aberto, abra o evento e clique em **�
 ## No celular
 
 - Cada um aponta a câmera para o QR code, escolhe o nome, e você libera no Mac. Só na primeira vez. Quem não tem retorno pode usar **Só ver as músicas**.
-- **Músicas:** uma pessoa troca para todos. Os outros podem espiar outra música sem mexer em ninguém. Para mudar quem troca, toque em "Fulano troca" ou escolha no Mac. Um pedal Bluetooth que mande seta ou Page Down no celular de quem troca também serve.
-- O som da mesa só **avisa** quem troca quando parecer que a música acabou. Nunca troca sozinho.
+- **Músicas:** quem pode trocar passa de música, e a tela de todos acompanha. De início todos podem; na aba Show do Mac você marca quem, um ou vários. Os outros só espiam. Se dois tocarem juntos, vale um só. Escolher pela lista é só para olhar; "Levar todos pra esta" leva a banda. Um pedal Bluetooth que mande seta ou Page Down no celular também serve.
+- O som da mesa só **avisa** quando parecer que a música acabou. Nunca troca sozinho.
 - **Retorno:** arraste o fader para mudar. Encostar o dedo não muda nada. O limite vale para subir; o que já estava mais alto continua como estava.
 - **Falar** liga com um toque e desliga com outro. Ligado, a voz sai do PA e abre nos retornos. Se o celular bloquear a tela ou perder o Wi-Fi, desliga sozinho em 2 segundos. No Mac também dá para desligar.
 - **Click** toca só no retorno de quem ligou, no BPM da música. Quem liga depois entra no mesmo tempo. Trocou a música, ele para e espera alguém tocar em Começar. Só para quem usa fone.
@@ -43,5 +43,6 @@ Um microfone onde fica o público, a banda em silêncio e o ruído subindo aos p
 
 ## Para quem mexe no código
 
+- Aplicativo do Mac: `mesa/mac/criar-app.sh` monta e instala em `~/Applications`. A cada versão montada, o Mac pode pedir as permissões de novo. Sem montar, dá para abrir pelo `Stryx Mesa.command`.
 - Testes, com uma mesa simulada: `npm run mesa:teste`. Telas sem a mesa: `node mesa/app/teste/demo.js`.
 - O que pode ser gravado está em duas listas fechadas: `protocolo.js` (músicos) e `regulagem.js` (tela do Mac).

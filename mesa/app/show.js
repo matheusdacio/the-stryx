@@ -1,6 +1,5 @@
-// As músicas do show, na ordem, e qual está valendo pra banda. Uma pessoa
-// troca pra todos; os outros olham o que quiserem sem mexer na tela de
-// ninguém. O som da mesa só avisa que pareceu acabar: nunca troca sozinho,
+// As músicas do show, na ordem, e qual está valendo pra banda. Quem pode
+// troca (o Mac escolhe), e a tela de todos acompanha. O som da mesa só avisa que pareceu acabar: nunca troca sozinho,
 // porque não reconhece a música (parada, solo longo, recomeço)
 import { EventEmitter } from 'node:events'
 import { readFileSync, renameSync, writeFileSync } from 'node:fs'
@@ -9,15 +8,17 @@ import { tipoPeloNome } from './analise.js'
 
 const texto = (x, max) => (typeof x === 'string' ? x.slice(0, max).trim() : '')
 const numero = (x, min, max) => (Number.isFinite(Number(x)) && Number(x) >= min && Number(x) <= max ? Number(x) : null)
+const TOQUE_JUNTO_MS = 2000 // dois apertando Próxima juntos no fim da música
 const FIM_NA_MAO_MS = 45000 // sem ouvir a mesa, o final da anterior some sozinho
 
 export class Show extends EventEmitter {
   constructor({ pasta, mesa, tempos = {} }) {
     super()
+    this.troca = null // { quem, em } da última troca
     this.arquivo = join(pasta, 'show.json')
     this.mesa = mesa
-    this.tempos = { comecouMs: 1500, tocouMs: 45000, parouMs: 4000, respiroMs: 1500, ...tempos }
-    this.dados = { versao: 0, evento: null, musicas: [], atual: 0, condutor: null, limiar: -45, avisar: true }
+    this.tempos = { comecouMs: 1500, tocouMs: 45000, parouMs: 4000, respiroMs: 1500, juntoMs: TOQUE_JUNTO_MS, ...tempos }
+    this.dados = { versao: 0, evento: null, musicas: [], atual: 0, limiar: -45, avisar: true }
     try { Object.assign(this.dados, JSON.parse(readFileSync(this.arquivo, 'utf8'))) } catch { /* ainda sem show */ }
     this.anterior = null // { ate } enquanto a banda termina a anterior
     this.esquecer()
@@ -53,12 +54,13 @@ export class Show extends EventEmitter {
     return musicas.length
   }
 
-  // ── Quem troca ────────────────────────────────────────────────────
-  conduzir(token) { this.dados.condutor = token || null; this.salvar() }
-
-  ir(indice, { deQuem } = {}) {
-    if (deQuem && deQuem !== this.dados.condutor) return false
-    if (!Number.isInteger(indice) || !this.dados.musicas[indice] || indice === this.dados.atual) return false
+  // 'trocou', 'repetida' (outra pessoa acabou de trocar) ou false
+  ir(indice, quem = null) {
+    if (!Number.isInteger(indice) || !this.dados.musicas[indice]) return false
+    if (indice === this.dados.atual) return 'repetida'
+    // A tela dele mudou debaixo do dedo: o toque era pra troca que já houve
+    if (this.troca && this.troca.quem !== quem && Date.now() - this.troca.em < this.tempos.juntoMs) return 'repetida'
+    this.troca = { quem, em: Date.now() }
     const avancou = indice === this.dados.atual + 1
     this.dados.atual = indice
     // Avançou com a banda ainda tocando: o final da anterior fica à vista
@@ -67,7 +69,7 @@ export class Show extends EventEmitter {
     this.esquecer()
     this.salvar()
     this.emit('musica')
-    return true
+    return 'trocou'
   }
   get terminandoAnterior() {
     if (this.anterior && Date.now() > this.anterior.ate) this.anterior = null
@@ -105,10 +107,10 @@ export class Show extends EventEmitter {
   // As cifras são pesadas: a lista vai uma vez só, por aqui
   lista() { return { versao: this.dados.versao, evento: this.dados.evento, musicas: this.dados.musicas } }
   visao(nomeDe) {
-    const c = this.dados.condutor
     return {
       versao: this.dados.versao, evento: this.dados.evento, total: this.dados.musicas.length, atual: this.dados.atual,
-      terminandoAnterior: this.terminandoAnterior, condutor: c ? { nome: nomeDe(c) } : null,
+      terminandoAnterior: this.terminandoAnterior,
+      troca: this.troca && { nome: this.troca.quem ? nomeDe(this.troca.quem) : 'O Mac', em: this.troca.em },
     }
   }
 }

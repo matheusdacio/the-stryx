@@ -5,7 +5,7 @@ import { readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 const ERROS = {
-  2: 'O Mac não deixou ouvir a mesa. Libere o Microfone pro Terminal em Ajustes > Privacidade e Segurança.',
+  2: 'O Mac não deixou ouvir a mesa. Libere o Microfone pro Stryx Mesa em Ajustes > Privacidade e Segurança.',
   3: 'Não achei o som da mesa na USB.', 4: 'O som da mesa não abriu.', 5: 'Não chegou som nesse canal. Confira o cabo e o phantom.',
 }
 // O click fica com o som aberto, pra começar na hora em que pedem

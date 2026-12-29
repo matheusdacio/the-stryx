@@ -135,3 +135,5 @@ select, input[type='number'] { background: var(--surface2); border: 1px solid va
 .escondido { position: absolute; width: 1px; height: 1px; opacity: 0; }
 label.btn { display: inline-flex; align-items: center; cursor: pointer; } label.btn:focus-within { outline: 2px solid var(--accent); }
 .grande { font-size: 1.5rem; font-weight: 800; }
+.marca { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 12px; border: 1px solid var(--border-strong); border-radius: var(--radius); cursor: pointer; }
+input[type='checkbox'] { width: 18px; height: 18px; accent-color: var(--red); }

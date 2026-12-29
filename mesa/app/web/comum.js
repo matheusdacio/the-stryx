@@ -30,7 +30,7 @@ export function el(tag, props = {}, ...filhos) {
     else if (v === true) e.setAttribute(k, '')
     else if (v !== false && v !== null && v !== undefined) e.setAttribute(k, v)
   }
-  e.append(...filhos.flat().filter((f) => f !== null && f !== undefined && f !== false))
+  e.append(...filhos.flat(Infinity).filter((f) => f !== null && f !== undefined && f !== false))
   return e
 }
 

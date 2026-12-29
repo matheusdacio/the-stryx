@@ -42,7 +42,7 @@ before(async () => {
   pasta = mkdtempSync(join(tmpdir(), 'stryx-'))
   app = await iniciar({
     porta: 0, pasta, conferirMs: 120, som, click: clickFalso(doClick),
-    tempos: { trechoSeg: 0.3, assentarMs: 20, ruidoSeg: 4, show: { comecouMs: 60, tocouMs: 300, parouMs: 200, respiroMs: 100 } }, alvos: [{ host: '127.0.0.1', porta: sim.porta }],
+    tempos: { trechoSeg: 0.3, assentarMs: 20, ruidoSeg: 4, show: { comecouMs: 60, tocouMs: 300, parouMs: 200, respiroMs: 100, juntoMs: 300 } }, alvos: [{ host: '127.0.0.1', porta: sim.porta }],
     comandoUsb: [process.execPath, fileURLToPath(new URL('./ponte-falsa.js', import.meta.url)), String(usb.address().port)],
   })
   base = `http://localhost:${app.porta}`
@@ -70,10 +70,10 @@ test('subir é suave e descer é na hora', () => {
   assert.ok(perto(p.paraDb(proximoPasso(0.5, 0.75)), -9.4, 1e-6))
 })
 test('procura a mesa em todos os endereços da rede, e só nela', () => {
-  const r = alvosDaRede({ en0: [{ family: 'IPv4', address: '192.168.16.116', netmask: '255.255.255.0', internal: false }],
+  const r = alvosDaRede({ en0: [{ family: 'IPv4', address: '192.168.0.20', netmask: '255.255.255.0', internal: false }],
     lo0: [{ family: 'IPv4', address: '127.0.0.1', netmask: '255.0.0.0', internal: true }],
     vpn: [{ family: 'IPv4', address: '10.0.41.58', netmask: '255.0.0.0', internal: false }] }).map((a) => a.host)
-  assert.equal(r.length, 254); assert.ok(r.includes('192.168.16.50') && r.includes('192.168.1.1') && !r.includes('192.168.16.116'))
+  assert.equal(r.length, 254); assert.ok(r.includes('192.168.0.50') && r.includes('192.168.1.1') && !r.includes('192.168.0.20'))
 })
 test('ligar e ler não muda nada na mesa', () => {
   assert.equal(sim.escritas.length, 0)
@@ -302,16 +302,29 @@ test('show: só o The Stryx, de dentro do Mac, manda as músicas', async () => {
   assert.equal((await api('mac/receberShow', { musicas: [] })).codigo, 409, 'evento vazio não apaga o que tem')
   assert.equal(app.show.dados.musicas.length, 3)
 })
-test('show: uma pessoa troca pra todos, e só ela', async () => {
-  assert.equal((await api('trocarMusica', { indice: 1 })).codigo, 409)
-  await api('conduzir', { sim: true })
-  assert.equal((await api('trocarMusica', { indice: 1 })).codigo, 200)
-  assert.equal((await api('trocarMusica', { indice: 2 }, T2)).codigo, 409); assert.equal(app.show.dados.atual, 1)
-  await api('conduzir', { sim: true }, T2)
-  assert.equal((await api('trocarMusica', { indice: 0 })).codigo, 409, 'passou a vez')
-  assert.equal((await api('trocarMusica', { indice: 0 }, T2)).codigo, 200)
+test('show: qualquer um troca pra todos, e dois toques juntos valem um', async () => {
+  assert.equal((await api('trocarMusica', { indice: 1 })).trocou, true)
+  const junto = await api('trocarMusica', { indice: 1 }, T2); assert.equal(junto.codigo, 200); assert.equal(junto.trocou, false)
+  assert.equal((await api('trocarMusica', { indice: 2 }, T2)).trocou, false, 'a tela dele mudou debaixo do dedo')
+  assert.equal(app.show.dados.atual, 1)
+  await espera(350)
+  assert.equal((await api('trocarMusica', { indice: 2 }, T2)).trocou, true); assert.equal(app.show.dados.atual, 2)
+  assert.equal((await api('trocarMusica', { indice: 1 }, T2)).trocou, true, 'a mesma pessoa pode voltar na hora')
+  assert.equal((await api('trocarMusica', { indice: 0 }, 'c'.repeat(32))).codigo, 403, 'precisa estar liberado')
+  assert.equal((await api('trocarMusica', { indice: 0 }, T2)).trocou, true)
   for (const indice of [-1, 9, 1.5, 'x', null]) assert.equal((await api('trocarMusica', { indice }, T2)).codigo, 409)
   assert.equal(JSON.parse(readFileSync(join(pasta, 'show.json'), 'utf8')).atual, 0, 'reabrir volta pra onde parou')
+})
+test('show: o Mac escolhe quem troca, um ou vários', async () => {
+  const espiar = () => app.banda.podeTrocar(T1)
+  assert.ok(espiar() && app.banda.podeTrocar(T2), 'de início, todos')
+  assert.equal((await api('mac/configurar', { retorno: 3, troca: false })).codigo, 200)
+  await espera(350); assert.equal((await api('trocarMusica', { indice: 1 })).codigo, 409); assert.equal(app.show.dados.atual, 0)
+  assert.equal((await api('trocarMusica', { indice: 1 }, T2)).trocou, true, 'os outros continuam trocando')
+  await espera(350); assert.equal((await api('mac/trocarMusica', { indice: 0 })).trocou, true, 'o Mac sempre troca')
+  await api('mac/configurar', { retorno: 3, teto: 0.75 }); assert.equal(espiar(), false, 'mexer no limite não devolve a permissão')
+  await api('mac/configurar', { retorno: 3, troca: true }); await espera(350); assert.equal((await api('trocarMusica', { indice: 1 })).trocou, true)
+  await api('trocarMusica', { indice: 0 }); await espera(350)
 })
 test('show: silêncio só avisa; parada curta não, e a música nunca troca sozinha', async () => {
   await ate(() => sim.quemOuve, 6000, 'assinar o medidor')

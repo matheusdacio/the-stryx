@@ -165,24 +165,28 @@ async function buscarLista(versao) {
   buscando = false
   desenhar()
 }
-const souEu = () => Boolean(visao?.show?.condutor?.eu)
+const possoTrocar = () => Boolean(visao?.show?.posso)
 let trocouEm = 0
+// Próxima e Anterior valem pra banda toda. Quem está olhando outra música
+// (pela lista) anda sozinho, até voltar ou levar todos pra ela
 function trocar(passo) {
-  const s = visao.show
   if (!noAr || !lista.musicas.length) return
-  if (souEu()) {
-    // Pedal costuma repetir o toque: ignora o segundo
-    if (Date.now() - trocouEm < 400) return
-    trocouEm = Date.now()
-    olhando = null
-    const i = s.atual + passo
-    if (lista.musicas[i]) fazer('trocarMusica', { indice: i })
-    return
-  }
+  const s = visao.show
+  if (possoTrocar() && olhando === null) return levarTodos(s.atual + passo)
   const i = Math.max(0, Math.min(lista.musicas.length - 1, (olhando ?? s.atual) + passo))
   olhando = i === s.atual ? null : i
   verCifra = false
   desenhar()
+}
+async function levarTodos(i) {
+  // Pedal costuma repetir o toque: ignora o segundo
+  if (!lista.musicas[i] || Date.now() - trocouEm < 400) return
+  trocouEm = Date.now()
+  olhando = null
+  verCifra = false
+  const r = await api('trocarMusica', { indice: i })
+  if (r.erro) avisar(r.erro)
+  else if (!r.trocou) avisar(`${visao.show.troca?.nome || 'Alguém'} já trocou.`)
 }
 window.addEventListener('keydown', (e) => {
   if (e.defaultPrevented || visao?.estado !== 'liberado' || e.target.closest?.('button,select,input') && e.key === ' ') return
@@ -196,31 +200,29 @@ function telaDasMusicas() {
   if (!s.total || !m) {
     return [el('p', { class: 'faixa' }, s.total ? 'Buscando as músicas…' : 'As músicas ainda não chegaram no Mac. No The Stryx, abra o evento no Mac e clique em "Levar pro show".')]
   }
-  const i = olhando ?? s.atual, eu = souEu(), anterior = lista.musicas[i - 1], proxima = lista.musicas[i + 1]
+  const i = olhando ?? s.atual, posso = possoTrocar() && olhando === null, anterior = lista.musicas[i - 1], proxima = lista.musicas[i + 1]
   const terminando = s.terminandoAnterior && olhando === null
   const chips = [m.tom && el('span', { class: 'tom' }, `♪ ${m.tom}`), m.bpm && el('span', { class: 'num' }, `${m.bpm} BPM`),
     m.cifra && el('button', { class: 'btn pequeno', type: 'button', 'aria-expanded': String(verCifra), onclick: () => { verCifra = !verCifra; desenhar() } }, verCifra ? 'Fechar cifra' : 'Cifra')].filter(Boolean)
   return [
     el('div', { class: 'linha espalha' },
       el('button', { class: 'btn pequeno num', type: 'button', 'aria-expanded': String(verLista), onclick: () => { verLista = !verLista; desenhar() } }, `${i + 1} de ${s.total} ▾`),
-      visao.estado !== 'liberado' ? s.condutor && el('span', { class: 'sub' }, `${s.condutor.nome} troca`) : s.condutor ? el('button', { class: 'btn pequeno', type: 'button', onclick: () => (eu
-        ? confirm('Passar a vez? Outra pessoa vai precisar assumir a troca das músicas.') && fazer('conduzir', { sim: false })
-        : confirm(`Trocar as músicas pra todos no lugar de ${s.condutor.nome}?`) && fazer('conduzir', { sim: true })) },
-      eu ? 'Você troca pra todos' : `${s.condutor.nome} troca${s.condutor.ligado ? '' : ' (caiu)'}`)
-        : el('button', { class: 'btn pequeno', type: 'button', onclick: () => fazer('conduzir', { sim: true }, 'Agora você troca as músicas pra todos.') }, 'Eu troco as músicas')),
+      s.troca && el('span', { class: 'sub' }, s.troca.eu ? 'você trocou' : `${s.troca.nome} trocou`)),
     el('div', { class: 'troca' },
       el('button', { class: 'btn', type: 'button', disabled: i === 0, onclick: () => trocar(-1) }, '‹ Anterior'),
-      el('button', { class: `btn ${eu ? 'principal' : ''}`, type: 'button', disabled: !proxima, onclick: () => trocar(1) }, eu ? 'Próxima pra todos ›' : 'Espiar a próxima ›')),
+      el('button', { class: `btn ${posso ? 'principal' : ''}`, type: 'button', disabled: !proxima, onclick: () => trocar(1) }, posso ? 'Próxima pra todos ›' : 'Espiar a próxima ›')),
     verLista && el('ol', { class: 'lista' }, lista.musicas.map((x, n) => [
       x.bloco && x.bloco !== lista.musicas[n - 1]?.bloco && el('li', { class: 'familia' }, x.bloco),
       el('li', {}, el('button', { class: `btn ${n === s.atual ? 'atual' : ''}`, type: 'button', onclick: () => {
         verLista = false
         verCifra = false
-        if (eu) { olhando = null; if (n !== s.atual) fazer('trocarMusica', { indice: n }) } else olhando = n === s.atual ? null : n
+        olhando = n === s.atual ? null : n
         desenhar()
       } }, `${n + 1}. ${x.titulo}`))])),
-    olhando !== null && el('button', { class: 'faixa larga', type: 'button', onclick: () => { olhando = null; verCifra = false; desenhar() } }, 'Só você está vendo esta. Toque pra voltar pra da banda.'),
-    s.sugestao && proxima && olhando === null && el('button', { class: 'btn principal larga', type: 'button', onclick: () => trocar(1) }, `Acabou? Passar pra ${proxima.titulo}`),
+    olhando !== null && el('div', { class: 'faixa' }, 'Só você está vendo esta música.', el('div', { class: 'linha', style: 'margin-top:8px' },
+      el('button', { class: 'btn pequeno', type: 'button', onclick: () => { olhando = null; verCifra = false; desenhar() } }, 'Voltar pra da banda'),
+      possoTrocar() && el('button', { class: 'btn pequeno', type: 'button', onclick: () => levarTodos(i) }, 'Levar todos pra esta'))),
+    s.sugestao && proxima && posso && el('button', { class: 'btn principal larga', type: 'button', onclick: () => trocar(1) }, `Acabou? Passar pra ${proxima.titulo}`),
     terminando && anterior?.notas && el('div', { class: 'faixa' }, el('p', { class: 'familia' }, `Terminando · ${anterior.titulo}`), el('p', { class: 'notas' }, anterior.notas)),
     el('div', { class: 'musica' },
       el('p', { class: 'agora' }, olhando !== null ? 'Olhando' : terminando ? 'Em seguida' : 'Tocando agora'),
@@ -344,7 +346,7 @@ function desenhar() {
 
 manterAcesa()
 ouvir(`/api/ouvir?aparelho=${eu}`, (v) => {
-  if (visao && v.show.atual !== visao.show.atual && !souEu()) { verCifra = false; if (olhando === v.show.atual) olhando = null }
+  if (visao && v.show.atual !== visao.show.atual) { if (olhando === null) verCifra = false; if (olhando === v.show.atual) olhando = null }
   if (v.click.agora) relogio = v.click.agora - Date.now()
   visao = v
   noAr = true

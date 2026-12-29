@@ -26,6 +26,8 @@ const PAGINAS = { '/': 'palco.html', '/mac': 'mac.html' }
 const DO_STRYX = /^(https:\/\/matheusdacio\.github\.io|http:\/\/localhost:(5173|4173))$/
 
 export function compilarPonte(pasta) {
+  // O aplicativo do Mac já traz ela pronta
+  if (process.env.STRYX_PONTE) return process.env.STRYX_PONTE
   const fonte = join(AQUI, 'usb', 'ponte.swift')
   const pronta = join(pasta, 'ponte')
   if (!existsSync(pronta) || statSync(pronta).mtimeMs < statSync(fonte).mtimeMs) {
@@ -66,10 +68,9 @@ export async function iniciar({ porta = 4747, pasta, comandoUsb, alvos, conferir
   }
   const nomeDoAparelho = (t) => { const a = banda.aparelho(t); return a ? banda.nomeDoRetorno(a.retorno) : 'Alguém' }
   const showPara = (token) => {
-    const c = show.dados.condutor
-    const eu = Boolean(token) && c === token
     const v = show.visao(nomeDoAparelho)
-    return { ...v, condutor: v.condutor && { ...v.condutor, eu, ligado: conectados().has(c) }, sugestao: (eu || !token) && show.sugestao }
+    const posso = !token || banda.podeTrocar(token)
+    return { ...v, posso, troca: v.troca && { ...v.troca, eu: Boolean(token) && show.troca.quem === token }, sugestao: posso && show.sugestao }
   }
   const clickPara = (token) => {
     const a = banda.aparelho(token)
@@ -116,12 +117,7 @@ export async function iniciar({ porta = 4747, pasta, comandoUsb, alvos, conferir
     usar: (token, _, a) => (banda.usarSalvo(a.retorno) ? { ok: true } : { erro: mesa.motivo || 'Nada salvo ainda.' }),
     comeco: (token, _, a) => (mesa.pronta ? { ok: true, n: mesa.voltarAoComeco(a.retorno) } : { erro: mesa.motivo }),
     sair: (token) => { largar(token); return { ok: true } },
-    trocarMusica: (token, { indice }) => (show.ir(indice, { deQuem: token }) ? { ok: true } : { erro: 'Quem troca as músicas agora é outra pessoa.' }),
-    conduzir: (token, { sim }) => {
-      if (sim) show.conduzir(token)
-      else if (show.dados.condutor === token) show.conduzir(null)
-      return { ok: true }
-    },
+    trocarMusica: (token, { indice }) => (banda.podeTrocar(token) ? trocar(indice, token) : { erro: 'Aqui você só espia. Quem troca as músicas foi escolhido no Mac.' }),
     click: (token, { ligado }, a) => {
       if (ligado) click.ligar(token, a.retorno, Math.min(banda.dados.clicks[a.retorno] ?? paraNivel(-10), Math.max(banda.teto(a.retorno), 0.75)))
       else click.desligar(token)
@@ -148,10 +144,13 @@ export async function iniciar({ porta = 4747, pasta, comandoUsb, alvos, conferir
     if (outra.ocupada) throw new Error('Espere terminar o que está em andamento.')
     return true
   }
+  const trocar = (indice, quem) => {
+    const r = show.ir(indice, quem)
+    return r ? { ok: true, trocou: r === 'trocou' } : { erro: 'Não tem essa música.' }
+  }
   const largar = (token) => {
     mesa.soltar(token)
     click.desligar(token)
-    if (show.dados.condutor === token) show.conduzir(null)
     banda.liberar(token, false)
   }
   const SEM_LIBERACAO = new Set(['pedir', 'sair'])
@@ -166,12 +165,7 @@ export async function iniciar({ porta = 4747, pasta, comandoUsb, alvos, conferir
       const n = show.receber(corpo)
       return { ok: true, musicas: n, endereco: `http://${hostname().replace(/\.local$/, '')}.local:${servidor.address().port}` }
     },
-    trocarMusica: ({ indice }) => (show.ir(indice) ? { ok: true } : { erro: 'Não tem essa música.' }),
-    condutor: ({ id }) => {
-      if (id && !banda.aparelho(String(id))?.liberado) return { erro: 'Esse celular não está liberado.' }
-      show.conduzir(id ? String(id) : null)
-      return { ok: true }
-    },
+    trocarMusica: ({ indice }) => trocar(indice, null),
     avisoDoFim: ({ avisar: sim, limiar }) => {
       if (typeof sim === 'boolean') show.dados.avisar = sim
       if (Number.isFinite(limiar)) show.dados.limiar = Math.max(-70, Math.min(-15, limiar))
@@ -182,10 +176,10 @@ export async function iniciar({ porta = 4747, pasta, comandoUsb, alvos, conferir
     prepararClick: async () => { await click.preparar(); return { ok: true } },
     desmontarClick: async () => { await click.desmontar(); return { ok: true } },
     pararClick: () => { click.parar(); return { ok: true } },
-    configurar: ({ retorno, teto, voz }) => {
+    configurar: ({ retorno, teto, voz, troca }) => {
       if (!RETORNOS.includes(retorno)) return { erro: 'Retorno inválido.' }
       if (voz && !/^ch(0[1-9]|1[0-6])$/.test(voz)) return { erro: 'Canal inválido.' }
-      banda.configurar(retorno, { teto: Number.isFinite(teto) ? teto : undefined, voz })
+      banda.configurar(retorno, { teto: Number.isFinite(teto) ? teto : undefined, voz, troca })
       return { ok: true }
     },
     nivelDaFala: ({ v }) => {
@@ -316,9 +310,11 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     console.log(`\nStryx Mesa ligado.\n  Tela do Mac: ${local}\n  Pra fechar: Ctrl+C nesta janela\n`)
     if (!process.env.STRYX_SEM_ABRIR) spawn('open', [local], { stdio: 'ignore' })
     let saindo = false
-    for (const sinal of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
-      process.on(sinal, async () => { if (!saindo) { saindo = true; await app.fechar(); process.exit(0) } })
-    }
+    const sair = async () => { if (!saindo) { saindo = true; await app.fechar(); process.exit(0) } }
+    for (const sinal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sinal, sair)
+    // O aplicativo do Mac segura esta ponta: se ele cair, não fica um
+    // programa solto mandando na mesa
+    if (process.env.STRYX_PONTE) process.stdin.on('end', sair).resume()
   } catch (e) {
     console.error(e.code === 'EADDRINUSE' ? 'O Stryx Mesa já está aberto em outra janela.' : e)
     process.exit(1)

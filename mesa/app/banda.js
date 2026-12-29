@@ -67,10 +67,16 @@ export class Banda {
   // O teto nunca abaixa nada: se já estava acima dele no começo, vale o que estava
   limite(r, endereco) { return Math.max(this.teto(r), this.mesa.comeco.get(endereco) ?? 0) }
 
-  configurar(r, { teto, voz }) {
+  // Todos trocam de música, até o técnico desmarcar alguém
+  podeTrocar(token) {
+    const a = this.aparelho(token)
+    return Boolean(a?.liberado) && !this.dados.retornos[a.retorno]?.naoTroca
+  }
+  configurar(r, { teto, voz, troca }) {
     const c = (this.dados.retornos[r] ||= {})
     if (teto !== undefined) c.teto = Math.max(0.25, Math.min(1, teto))
     if (voz !== undefined) c.voz = voz
+    if (typeof troca === 'boolean') c.naoTroca = !troca
     this.salvar()
   }
 
@@ -136,7 +142,7 @@ export class Banda {
       lendo: Boolean(mesa.lendo), lidaEm: mesa.lidaEm, mudados: mesa.mudados.size, emAberto: mesa.emAberto,
       fala: mesa.fala ? { nome: mesa.fala.nome } : null, nivelDaFala: this.dados.nivelDaFala,
       retornos: RETORNOS.map((r) => ({
-        r, nome: this.nomeDoRetorno(r), teto: this.teto(r), voz: this.canalDeVoz(r), volume: this.volume(r).v,
+        r, nome: this.nomeDoRetorno(r), teto: this.teto(r), voz: this.canalDeVoz(r), troca: !this.dados.retornos[r]?.naoTroca, volume: this.volume(r).v,
         aparelhos: Object.entries(this.dados.aparelhos).filter(([, a]) => a.retorno === r && a.liberado)
           .map(([t]) => ({ id: t, ligado: conectados.has(t) })),
       })),
