@@ -9,7 +9,7 @@ import { musicasComBloco } from './blocos'
 const STRYX_MESA = 'http://localhost:4747/api/mac/receberShow'
 
 export function montarShow(evento, repertorio, cifras) {
-  const nome = `${evento.type === 'apresentacao' ? 'Show' : 'Ensaio'} ${formatData(evento.date, { curta: true })}`.trim()
+  const nome = `${evento.type === 'apresentacao' ? 'Show' : 'Ensaio'} ${formatData(evento.date, { curta: true }).replace('.,', ',')}`.trim()
   const lista = musicasComBloco(evento)
   const musicas = lista.map((s, i) => {
     const m = { ...s, ...(repertorio[s.id] || {}) } // tom e observações de hoje, não do dia em que o evento foi montado

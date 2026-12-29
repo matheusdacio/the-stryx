@@ -1,6 +1,6 @@
 # Prompt: mesa MR-18 dentro do The Stryx
 
-> Plano de 28/12/2026, escrito sobre o commit `efce4ce` (branch `claude/mr-18-conexao-mixagem-a6a1d4`). **Aprovado em 28/12.** Etapas 2, 3 e 4 construídas no mesmo dia: ver `mesa/LEIA-ME.md`. Faltam as Etapas 1 e 5 e a prova com a banda.
+> Plano de 28/12/2026, escrito sobre o commit `efce4ce` (branch `claude/mr-18-conexao-mixagem-a6a1d4`). **Aprovado em 28/12.** Etapas 2, 3 e 4 construídas no mesmo dia; em 29/12, a tela única do show, a troca por uma pessoa e o click individual. Ver `mesa/LEIA-ME.md`. O avanço automático pela mesa saiu do The Stryx: o som só avisa. Faltam publicar, a prova com a banda e o resto da Etapa 5.
 > Dá para colar inteiro numa sessão nova do Claude Code aberta neste projeto. Execute uma etapa por vez.
 
 ## Objetivo
@@ -216,8 +216,6 @@ Por ordem de valor sobre esforço. Cada uma é independente e só entra com o ok
 | Ideia | O que faz | Tamanho | A confirmar |
 |---|---|---|---|
 | **Gravar o ensaio por música** | grava os 18 canais separados pela USB (perto de 9 GB por hora) e corta por música; dá para remixar depois | M | espaço no Mac |
-| **Click só no fone** | sai por um canal que só vai ao retorno do batera; ele mesmo dispara e para, num pedal ou no celular; o BPM e a próxima música vêm do modo palco | M | saída de áudio do Chrome para a MR18 |
-| **Modo palco junto sem internet** | a música atual passa pelo Mac, em vez do Firebase | M | copiar o evento para o Mac antes de sair |
 | **Delay no tempo da música** | ajusta o tempo do delay pelo BPM ao trocar de música | P | endereço do efeito |
 | **Ajustes por música** | mutar microfone sem uso, subir a guitarra no solo | G | só depois de meses estáveis: erra na frente do público |
 
@@ -252,12 +250,14 @@ Origem: código da biblioteca `xair-api-python`, testada pelo autor numa MR18. C
 
 Nível em dB para 0..1: de -10 a +10, `(dB+30)/40`; de -30 a -10, `(dB+50)/80`; de -60 a -30, `(dB+70)/160`; de -90 a -60, `(dB+90)/480`. 0 dB = 0,75.
 
-Pela rede o valor vai em 0..1; pela USB, em dB no texto. Não confirmados: pan do envio, snapshots da mesa e parâmetros de efeito.
+Pela rede o valor vai em 0..1; pela USB, em dB no texto. O retorno de efeito aceita entrada USB: `config/rtnsrc` pela USB é `U0102` a `U1718` (na rede, 0 a 8), e o nome vai entre aspas. Não confirmados: pan do envio, snapshots da mesa e parâmetros de efeito.
 
 ## Decisões do Cristiano
 
-- Todos os aparelhos andam juntos no modo palco.
-- O avanço é na reta final, pela duração, mostrando as Observações que já existem.
+- Todos os aparelhos andam juntos no modo palco, trocados por **uma pessoa** (29/12). Antes, o avanço seria automático na reta final; o Cristiano desistiu porque há paradas imprevistas e a mesa não reconhece a música.
+- Depois da troca, as Observações da música anterior ficam à vista.
+- No show, uma tela só: músicas, retorno, Falar e click (29/12).
+- Click individual: só ouve e só vê quem ligou (29/12).
 - O retorno e a regulagem funcionam sem internet e sem software de terceiros.
 - A mesa é controlada pela USB. O Wi-Fi dela serve só para sincronizar no começo.
 - O app nunca passa por cima do que já está na mesa.
