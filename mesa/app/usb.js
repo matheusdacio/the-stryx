@@ -1,5 +1,5 @@
 // Conversa com a ponte em Swift (usb/ponte.swift), que fala MIDI com a mesa.
-// Se a ponte cair, volta sozinha
+// Se a ponte cair, ou sair por não achar a mesa, abre outra
 import { spawn } from 'node:child_process'
 import { EventEmitter } from 'node:events'
 import { Buffer } from 'node:buffer'
@@ -23,7 +23,7 @@ export class Usb extends EventEmitter {
     this.processo.on('error', () => this.mudar(false))
     this.processo.on('close', () => {
       this.mudar(false)
-      if (!this.fechando) setTimeout(() => this.abrir(), 1000)
+      setTimeout(() => { if (!this.fechando) this.abrir() }, 1000)
     })
     createInterface({ input: this.processo.stdout }).on('line', (linha) => {
       if (linha === 'ligada') this.mudar(true)

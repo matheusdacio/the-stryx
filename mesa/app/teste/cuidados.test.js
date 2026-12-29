@@ -10,6 +10,7 @@ import { after, before, test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import * as p from '../protocolo.js'
 import { iniciar } from '../servidor.js'
+import { Usb } from '../usb.js'
 import { Simulada, SomFalso, clickFalso } from './simulada.js'
 
 const espera = (ms) => new Promise((ok) => setTimeout(ok, ms))
@@ -117,4 +118,11 @@ test('cópia de outra montagem de canais é recusada', async () => {
   assert.equal(r.codigo, 409); assert.match(r.erro, /era "Vocal"/)
   for (const nome of ['../banda.json', 'x', null]) assert.equal((await api('mac/compararCopia', { nome })).codigo, 409)
   rmSync(join(dir, 'mesa-2020-01-01-100000.json'))
+})
+test('USB: a ponte saiu sem achar a mesa, abre outra e liga', async () => {
+  const marca = join(pasta, 'ja-abriu')
+  const u = new Usb([process.execPath, '-e', `const fs = require('fs'); if (fs.existsSync(${JSON.stringify(marca)})) { console.log('ligada'); process.stdin.resume().on('end', () => process.exit(0)) } else { fs.writeFileSync(${JSON.stringify(marca)}, ''); console.log('desligada'); process.exit(0) }`])
+  await ate(() => u.ligada, 4000, 'ligar na segunda')
+  await u.fechar()
+  assert.equal(u.ligada, false)
 })

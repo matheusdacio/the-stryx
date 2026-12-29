@@ -201,6 +201,11 @@ MIDIInputPortCreateWithBlock(cliente, "entrada" as CFString, &entrada) { lista, 
 }
 MIDIOutputPortCreate(cliente, "saida" as CFString, &saida)
 
+// O serviço MIDI do Mac se desliga quando ninguém usa. Se cair logo depois de
+// a gente abrir, a ligação fica morta e a mesa nunca aparece, nem com o cabo no
+// lugar (aconteceu em 29/12). Sem mesa por 5 s, sai; o Stryx Mesa abre outra
+var semMesa = 0
+
 func procura() {
     let f = (0..<MIDIGetNumberOfSources()).map { MIDIGetSource($0) }.first(where: eMesa) ?? 0
     let d = (0..<MIDIGetNumberOfDestinations()).map { MIDIGetDestination($0) }.first(where: eMesa) ?? 0
@@ -233,5 +238,9 @@ DispatchQueue.global().async {
 }
 procura()
 if destino == 0 { print("desligada") }
-Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in procura() }
+Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in
+    procura()
+    semMesa = destino == 0 ? semMesa + 1 : 0
+    if semMesa >= 5 { exit(0) }
+}
 RunLoop.main.run()
