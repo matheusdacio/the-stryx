@@ -95,6 +95,8 @@ test('pedido de outro site é recusado, e a tela do Mac só abre no Mac', async 
   assert.equal((await api('constructor')).codigo, 404)
 })
 test('ajusta só o próprio retorno, com subida suave até o limite', async () => {
+  assert.equal(app.banda.teto(3), 1, 'de fábrica vai até +10 dB')
+  await api('mac/configurar', { retorno: 3, teto: 0.75 })
   const antes = new Map(sim.estado); const n = sim.escritas.length
   assert.equal((await api('ajuste', { fonte: 'ch08', v: 1 })).codigo, 200)
   await ate(() => perto(sim.estado.get('/ch/08/mix/03/level'), 0.75), 6000, 'chegar no teto')

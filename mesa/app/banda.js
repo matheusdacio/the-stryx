@@ -63,7 +63,7 @@ export class Banda {
     return (nome && FONTES.find((f) => f.id.startsWith('ch') && simples(this.nomeDaFonte(f)) === nome)?.id) || null
   }
 
-  teto(r) { return this.dados.retornos[r]?.teto ?? 0.75 } // 0 dB
+  teto(r) { return this.dados.retornos[r]?.teto ?? 1 } // +10 dB, o máximo da mesa. O técnico pode baixar no Mac
   // O teto nunca abaixa nada: se já estava acima dele no começo, vale o que estava
   limite(r, endereco) { return Math.max(this.teto(r), this.mesa.comeco.get(endereco) ?? 0) }
 

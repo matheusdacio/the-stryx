@@ -150,7 +150,7 @@ Todo teste com som começa com o fone fora do ouvido.
 - **E3-2. Conteúdo:** volume geral do meu retorno em cima; depois um fader por canal, com o nome e a cor que estão na mesa. O canal da pessoa vem primeiro, com o rótulo "Eu".
 - **E3-3. Quem usa qual:** na primeira vez, a pessoa escolhe o nome e o Mac confirma. O aparelho fica lembrado. Os nomes já estão na mesa: 1 Cristiano, 2 Juninho, 3 Matheus, 4 Marcio, 5 Marcos, 6 Albano.
 - **E3-4. Proteção do ouvido**, aplicada no Mac, não só na tela:
-  - teto por retorno, que só o técnico muda. Padrão: 0 dB, ou o valor que já está na mesa, se for maior (há envios em +10 dB). O teto nunca abaixa nada sozinho;
+  - teto por retorno, que só o técnico muda. Padrão: +10 dB, o máximo da mesa (mudado em 29/12, a pedido dele; antes era 0 dB). O teto nunca abaixa nada sozinho;
   - subida limitada a 6 dB por segundo; descida imediata.
 - **E3-5. Mesa fora do ar:** se o Mac perder a USB ou o celular perder o Mac, travar os faders e avisar "A mesa não está conectada". Pedido antigo não pode ser aplicado depois: ignorar os com mais de 10s.
 - **E3-6. Guardar e voltar:** "Salvar meu retorno" e "Usar o do último ensaio".
