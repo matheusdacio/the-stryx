@@ -4,22 +4,26 @@
 import { execFileSync, spawn } from 'node:child_process'
 import { createServer } from 'node:http'
 import { existsSync, mkdirSync, readFileSync, statSync } from 'node:fs'
-import { homedir, networkInterfaces } from 'node:os'
+import { homedir, hostname, networkInterfaces } from 'node:os'
 import { extname, join } from 'node:path'
 import process from 'node:process'
 import { fileURLToPath } from 'node:url'
 import { TIPOS as INSTRUMENTOS } from './analise.js'
 import { Banda } from './banda.js'
 import { Caixas } from './caixas.js'
+import { Click } from './click.js'
 import { Mesa } from './mesa.js'
 import { Passagem } from './passagem.js'
-import { RETORNOS } from './protocolo.js'
-import { Som } from './som.js'
+import { RETORNOS, envioDoClick, paraNivel } from './protocolo.js'
+import { Show } from './show.js'
+import { Som, abrirClick } from './som.js'
 import { Usb } from './usb.js'
 
 const AQUI = fileURLToPath(new URL('.', import.meta.url))
 const TIPOS = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.svg': 'image/svg+xml' }
-const PAGINAS = { '/': 'retorno.html', '/mac': 'mac.html' }
+const PAGINAS = { '/': 'palco.html', '/mac': 'mac.html' }
+// Só o The Stryx pode mandar o show pra cá, e só de dentro deste Mac
+const DO_STRYX = /^(https:\/\/matheusdacio\.github\.io|http:\/\/localhost:(5173|4173))$/
 
 export function compilarPonte(pasta) {
   const fonte = join(AQUI, 'usb', 'ponte.swift')
@@ -38,12 +42,17 @@ const meuIp = () => {
   return (privado.find(({ nome }) => nome.startsWith('en')) || privado[0] || ips[0])?.ip || null
 }
 
-export async function iniciar({ porta = 4747, pasta, comandoUsb, alvos, conferirMs, desenharQr, som, tempos }) {
+export async function iniciar({ porta = 4747, pasta, comandoUsb, alvos, conferirMs, desenharQr, som, tempos, click: abrirOClick }) {
   mkdirSync(pasta, { recursive: true })
   const mesa = new Mesa({ usb: new Usb(comandoUsb), pasta, alvos, conferirMs })
   const banda = new Banda(pasta, mesa)
   const passagem = new Passagem({ mesa, som, ...tempos })
   const caixas = new Caixas({ mesa, som, ...tempos })
+  const show = new Show({ pasta, mesa, tempos: tempos?.show })
+  const click = new Click({ mesa, pasta, abrir: abrirOClick })
+  mesa.assinarMedidor(1)
+  show.on('musica', () => click.musica(show.atual?.bpm))
+  click.musica(show.atual?.bpm)
   const ouvintes = new Set() // { res, token, mac }
   const recados = []
 
@@ -55,9 +64,23 @@ export async function iniciar({ porta = 4747, pasta, comandoUsb, alvos, conferir
     if (url !== qr.url) qr = { url, linhas: url && desenharQr ? desenharQr(url) : [] }
     return qr
   }
+  const nomeDoAparelho = (t) => { const a = banda.aparelho(t); return a ? banda.nomeDoRetorno(a.retorno) : 'Alguém' }
+  const showPara = (token) => {
+    const c = show.dados.condutor
+    const eu = Boolean(token) && c === token
+    const v = show.visao(nomeDoAparelho)
+    return { ...v, condutor: v.condutor && { ...v.condutor, eu, ligado: conectados().has(c) }, sugestao: (eu || !token) && show.sugestao }
+  }
+  const clickPara = (token) => {
+    const a = banda.aparelho(token)
+    if (!a?.liberado) return { pode: false, motivo: null, ligado: false }
+    const e = envioDoClick(a.retorno)
+    const v = click.visao(token)
+    return v.ligado ? { ...v, v: mesa.alvos.get(e) ?? mesa.valores.get(e) ?? 0, max: Math.max(banda.teto(a.retorno), 0.75) } : v
+  }
   const visao = (o) => (o.mac
-    ? { ...banda.visaoDoMac(conectados()), qr: endereco(), recados: recados.slice(-5), passagem: passagem.visao(), caixas: caixas.visao() }
-    : banda.visaoDoCelular(o.token))
+    ? { ...banda.visaoDoMac(conectados()), qr: endereco(), recados: recados.slice(-5), passagem: passagem.visao(), caixas: caixas.visao(), show: { ...showPara(null), limiar: show.dados.limiar, avisar: show.dados.avisar, nivel: Math.round(show.nivel ?? -90) }, click: { ...click.visao(null), ouvindo: [...new Set(click.ligados.values())].map((r) => banda.nomeDoRetorno(r)) } }
+    : { ...banda.visaoDoCelular(o.token), show: showPara(o.token), click: clickPara(o.token) })
   let espera = null
   const avisar = () => {
     espera ||= setTimeout(() => {
@@ -67,6 +90,8 @@ export async function iniciar({ porta = 4747, pasta, comandoUsb, alvos, conferir
   }
   mesa.on('mudou', avisar)
   passagem.on('mudou', avisar)
+  show.on('mudou', avisar)
+  click.on('mudou', avisar)
   caixas.on('mudou', avisar)
   mesa.on('aviso', (t) => { recados.push(t); avisar() })
   const pulso = setInterval(avisar, 4000)
@@ -90,7 +115,30 @@ export async function iniciar({ porta = 4747, pasta, comandoUsb, alvos, conferir
     salvar: (token, _, a) => { banda.guardarRetorno(a.retorno); return { ok: true } },
     usar: (token, _, a) => (banda.usarSalvo(a.retorno) ? { ok: true } : { erro: mesa.motivo || 'Nada salvo ainda.' }),
     comeco: (token, _, a) => (mesa.pronta ? { ok: true, n: mesa.voltarAoComeco(a.retorno) } : { erro: mesa.motivo }),
-    sair: (token) => { mesa.soltar(token); banda.liberar(token, false); return { ok: true } },
+    sair: (token) => { largar(token); return { ok: true } },
+    trocarMusica: (token, { indice }) => (show.ir(indice, { deQuem: token }) ? { ok: true } : { erro: 'Quem troca as músicas agora é outra pessoa.' }),
+    conduzir: (token, { sim }) => {
+      if (sim) show.conduzir(token)
+      else if (show.dados.condutor === token) show.conduzir(null)
+      return { ok: true }
+    },
+    click: (token, { ligado }, a) => {
+      if (ligado) click.ligar(token, a.retorno, Math.min(banda.dados.clicks[a.retorno] ?? paraNivel(-10), Math.max(banda.teto(a.retorno), 0.75)))
+      else click.desligar(token)
+      return { ok: true }
+    },
+    clickDoUm: (token) => {
+      if (!click.ligados.has(token)) return { erro: 'Ligue o click primeiro.' }
+      click.comecar()
+      return { ok: true }
+    },
+    volumeDoClick: (token, { v }, a) => {
+      if (!Number.isFinite(v) || !click.ligados.has(token)) return { erro: 'Ligue o click primeiro.' }
+      const x = Math.max(0, Math.min(v, Math.max(banda.teto(a.retorno), 0.75)))
+      banda.dados.clicks[a.retorno] = x
+      banda.salvar()
+      return mesa.levar(envioDoClick(a.retorno), x) ? { ok: true } : { erro: mesa.motivo }
+    },
   }
   const numeroDoCanal = (n) => {
     if (!Number.isInteger(n) || n < 1 || n > 16) throw new Error('Canal inválido.')
@@ -100,10 +148,40 @@ export async function iniciar({ porta = 4747, pasta, comandoUsb, alvos, conferir
     if (outra.ocupada) throw new Error('Espere terminar o que está em andamento.')
     return true
   }
+  const largar = (token) => {
+    mesa.soltar(token)
+    click.desligar(token)
+    if (show.dados.condutor === token) show.conduzir(null)
+    banda.liberar(token, false)
+  }
   const SEM_LIBERACAO = new Set(['pedir', 'sair'])
   // Ações da tela do Mac
   const mac = {
-    liberar: ({ id, sim }) => ({ ok: banda.liberar(String(id), Boolean(sim)) }),
+    liberar: ({ id, sim }) => {
+      if (sim) return { ok: banda.liberar(String(id), true) }
+      largar(String(id))
+      return { ok: true }
+    },
+    receberShow: (corpo) => {
+      const n = show.receber(corpo)
+      return { ok: true, musicas: n, endereco: `http://${hostname().replace(/\.local$/, '')}.local:${servidor.address().port}` }
+    },
+    trocarMusica: ({ indice }) => (show.ir(indice) ? { ok: true } : { erro: 'Não tem essa música.' }),
+    condutor: ({ id }) => {
+      if (id && !banda.aparelho(String(id))?.liberado) return { erro: 'Esse celular não está liberado.' }
+      show.conduzir(id ? String(id) : null)
+      return { ok: true }
+    },
+    avisoDoFim: ({ avisar: sim, limiar }) => {
+      if (typeof sim === 'boolean') show.dados.avisar = sim
+      if (Number.isFinite(limiar)) show.dados.limiar = Math.max(-70, Math.min(-15, limiar))
+      show.esquecer()
+      show.salvar()
+      return { ok: true }
+    },
+    prepararClick: async () => { await click.preparar(); return { ok: true } },
+    desmontarClick: async () => { await click.desmontar(); return { ok: true } },
+    pararClick: () => { click.parar(); return { ok: true } },
     configurar: ({ retorno, teto, voz }) => {
       if (!RETORNOS.includes(retorno)) return { erro: 'Retorno inválido.' }
       if (voz && !/^ch(0[1-9]|1[0-6])$/.test(voz)) return { erro: 'Canal inválido.' }
@@ -150,9 +228,9 @@ export async function iniciar({ porta = 4747, pasta, comandoUsb, alvos, conferir
     res.writeHead(codigo, { 'content-type': 'application/json', 'cache-control': 'no-store' })
     res.end(JSON.stringify(corpo))
   }
-  const lerCorpo = (req) => new Promise((ok, erro) => {
+  const lerCorpo = (req, limite = 20000) => new Promise((ok, erro) => {
     let t = ''
-    req.on('data', (d) => { t += d; if (t.length > 20000) { erro(new Error('grande demais')); req.destroy() } })
+    req.on('data', (d) => { t += d; if (t.length > limite) { erro(new Error('grande demais')); req.destroy() } })
     req.on('end', () => { try { ok(JSON.parse(t || '{}')) } catch (e) { erro(e) } })
     req.on('error', erro)
   })
@@ -162,6 +240,15 @@ export async function iniciar({ porta = 4747, pasta, comandoUsb, alvos, conferir
     const token = req.headers['x-aparelho'] || url.searchParams.get('aparelho') || ''
     const ehMac = url.pathname === '/mac' || url.pathname.startsWith('/api/mac/')
     if (ehMac && !doMac(req)) return responder(res, 403, { erro: 'Essa tela só abre no Mac ligado na mesa.' })
+    if (url.pathname === '/api/mac/receberShow' && DO_STRYX.test(req.headers.origin || '')) {
+      res.setHeader('access-control-allow-origin', req.headers.origin)
+      res.setHeader('vary', 'origin')
+      if (req.method === 'OPTIONS') {
+        res.writeHead(204, { 'access-control-allow-headers': 'content-type,x-stryx', 'access-control-allow-methods': 'POST',
+          'access-control-allow-private-network': 'true', 'access-control-allow-local-network': 'true' })
+        return res.end()
+      }
+    }
     try {
       if (req.method === 'GET' && (url.pathname === '/api/ouvir' || url.pathname === '/api/mac/ouvir')) {
         if (!ehMac && !/^[a-f0-9]{32}$/.test(token)) return responder(res, 400, { erro: 'Aparelho sem identificação.' })
@@ -173,11 +260,12 @@ export async function iniciar({ porta = 4747, pasta, comandoUsb, alvos, conferir
         req.on('close', () => { ouvintes.delete(o); avisar() })
         return
       }
+      if (req.method === 'GET' && url.pathname === '/api/show') return responder(res, 200, show.lista())
       if (req.method === 'POST' && url.pathname.startsWith('/api/')) {
         // Um site qualquer aberto no celular não consegue mandar este cabeçalho
         if (req.headers['x-stryx'] !== '1') return responder(res, 403, { erro: 'Pedido recusado.' })
         const acao = url.pathname.split('/').pop()
-        const corpo = await lerCorpo(req)
+        const corpo = await lerCorpo(req, acao === 'receberShow' ? 8e6 : 20000)
         if (ehMac) {
           if (!Object.hasOwn(mac, acao)) return responder(res, 404, { erro: 'Não conheço.' })
           const r = await mac[acao](corpo)
@@ -197,8 +285,9 @@ export async function iniciar({ porta = 4747, pasta, comandoUsb, alvos, conferir
       res.writeHead(200, { 'content-type': `${TIPOS[extname(caminho)]}; charset=utf-8`, 'cache-control': 'no-cache' })
       res.end(readFileSync(caminho))
     } catch (e) {
-      if (!res.headersSent) responder(res, 400, { erro: 'Pedido inválido.' })
-      if (!(e instanceof SyntaxError)) console.error(e)
+      const nosso = e instanceof Error && e.constructor === Error
+      if (!res.headersSent) responder(res, nosso ? 409 : 400, { erro: nosso ? e.message : 'Pedido inválido.' })
+      if (!nosso && !(e instanceof SyntaxError)) console.error(e)
     }
   })
   await new Promise((ok, erro) => servidor.once('error', erro).listen(porta, '0.0.0.0', ok))
@@ -209,9 +298,10 @@ export async function iniciar({ porta = 4747, pasta, comandoUsb, alvos, conferir
     for (const o of ouvintes) o.res.end()
     servidor.close()
     if (passagem.ocupada || caixas.ocupada) som.parar()
+    click.fechar()
     await mesa.fechar()
   }
-  return { mesa, banda, passagem, caixas, servidor, fechar, porta: servidor.address().port }
+  return { mesa, banda, passagem, caixas, show, click, servidor, fechar, porta: servidor.address().port }
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
@@ -221,7 +311,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const desenharQr = (t) => execFileSync(ponte, ['qr', t], { encoding: 'utf8' }).trim().split('\n')
   const porta = Number(process.env.STRYX_PORTA) || 4747
   try {
-    const app = await iniciar({ porta, pasta, comandoUsb: [ponte], desenharQr, som: new Som(ponte, pasta) })
+    const app = await iniciar({ porta, pasta, comandoUsb: [ponte], desenharQr, som: new Som(ponte, pasta), click: abrirClick(ponte) })
     const local = `http://localhost:${app.porta}/mac`
     console.log(`\nStryx Mesa ligado.\n  Tela do Mac: ${local}\n  Pra fechar: Ctrl+C nesta janela\n`)
     if (!process.env.STRYX_SEM_ABRIR) spawn('open', [local], { stdio: 'ignore' })

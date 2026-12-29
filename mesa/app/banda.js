@@ -4,7 +4,7 @@ import { readFileSync, writeFileSync, renameSync } from 'node:fs'
 import { join } from 'node:path'
 import { FONTES, RETORNOS, elo, envio, paraNivel, volume } from './protocolo.js'
 
-const PADRAO = { aparelhos: {}, retornos: {}, salvos: {}, nivelDaFala: paraNivel(-10) }
+const PADRAO = { aparelhos: {}, retornos: {}, salvos: {}, clicks: {}, nivelDaFala: paraNivel(-10) }
 const simples = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase()
 
 export class Banda {

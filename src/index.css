@@ -570,44 +570,18 @@ button { font-family: inherit; }
   background: rgba(99, 102, 241, 0.18); border: 1px solid var(--accent);
   color: #a5b4fc; cursor: pointer; white-space: nowrap;
 }
-/* Ao vivo (segue a banda) × Só eu (navega sozinho) */
+/* Com a banda (ou trocando pra ela) × Só eu (olhando outra) */
 .perf-sync {
   font-size: 0.78rem; font-weight: 700; padding: 5px 10px; border-radius: 999px;
   background: transparent; cursor: pointer; white-space: nowrap;
 }
 .perf-sync.on { border: 1px solid rgba(16, 185, 129, 0.5); color: var(--green); }
 .perf-sync.solo { border: 1px solid var(--yellow); color: var(--yellow); background: rgba(245, 158, 11, 0.1); }
-/* Ouvido na mesa: chip no topo + painel de entrada, canais e limiar */
-.perf-ouvido-chip {
-  font-size: 0.78rem; font-weight: 700; padding: 5px 10px; border-radius: 999px;
-  background: transparent; border: 1px solid var(--border); color: var(--text-muted);
-  cursor: pointer; white-space: nowrap; font-variant-numeric: tabular-nums;
+/* Atalho pro palco servido pelo Mac (Stryx Mesa) */
+.perf-show {
+  align-self: center; font-size: 0.85rem; padding: 8px 14px; border-radius: var(--radius); text-align: center;
+  border: 1px solid var(--border); color: var(--text); text-decoration: none; background: var(--surface);
 }
-.perf-ouvido-chip.on { border-color: rgba(99, 102, 241, 0.6); color: #a5b4fc; }
-.perf-ouvido-chip.erro { border-color: var(--yellow); color: var(--yellow); }
-.perf-ouvido {
-  width: 100%; max-width: 520px; display: flex; flex-direction: column; gap: 12px;
-  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
-  padding: 16px;
-}
-.perf-ouvido-topo { display: flex; align-items: center; justify-content: space-between; }
-.perf-ouvido-topo h3 { margin: 0; font-size: 1.1rem; }
-.perf-ouvido-dica, .perf-ouvido-legenda { font-size: 0.85rem; color: var(--text-muted); line-height: 1.45; }
-.perf-ouvido-aviso { font-size: 0.85rem; color: var(--yellow); }
-.perf-ouvido-status { font-size: 0.9rem; font-variant-numeric: tabular-nums; }
-.perf-ouvido-campo { display: flex; flex-direction: column; gap: 6px; font-size: 0.85rem; color: var(--text-muted); }
-.perf-ouvido-campo select, .perf-ouvido-campo input[type='range'] { width: 100%; }
-.perf-ouvido-canais { display: flex; flex-direction: column; gap: 4px; }
-.perf-ouvido-canal { display: flex; align-items: center; gap: 8px; font-size: 0.8rem; cursor: pointer; }
-.perf-ouvido-num { width: 18px; text-align: right; color: var(--text-muted); font-variant-numeric: tabular-nums; }
-.perf-ouvido-medidor {
-  position: relative; flex: 1; height: 8px; border-radius: 4px;
-  background: var(--surface2); overflow: hidden;
-}
-.perf-ouvido-barra { position: absolute; inset: 0 auto 0 0; background: var(--gray); transition: width 0.1s linear; }
-.perf-ouvido-barra.som { background: var(--green); }
-.perf-ouvido-limiar { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--yellow); }
-.perf-ouvido-db { width: 30px; text-align: right; color: var(--text-muted); font-variant-numeric: tabular-nums; }
 /* Final da música anterior, enquanto a banda ainda termina ela */
 .perf-fim-anterior {
   width: 100%; max-width: 640px; margin: 0 auto 6px; text-align: left;
@@ -720,6 +694,7 @@ button { font-family: inherit; }
   .perf-nav-btn { padding: 10px; }
   .perf-title { font-size: clamp(1.6rem, 9vh, 3rem); }
   .perf-tom { font-size: clamp(1.1rem, 6vh, 1.8rem); }
+  .perf-show { display: none; }
   .perf-notes {
     display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
     overflow: hidden;

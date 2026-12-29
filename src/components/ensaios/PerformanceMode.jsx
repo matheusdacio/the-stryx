@@ -10,8 +10,7 @@ import { formatData, formatHorario } from '../../utils/data'
 import { musicasComBloco } from '../../utils/blocos'
 import { getYouTubeId } from '../../utils/youtube'
 import { showToast } from '../../utils/toast'
-import OuvidoMesa from './OuvidoMesa'
-import { podeOuvirAqui } from '../../utils/device'
+import { firstName } from '../../utils/members'
 
 export default function PerformanceMode({ event, onClose }) {
   useFecharComVoltar(onClose)
@@ -69,19 +68,22 @@ export default function PerformanceMode({ event, onClose }) {
   // se o líder editar o evento durante o show, um aviso oferece atualizar
   const [setlistAtivo, setSetlistAtivo] = useState(musicasComBloco(event))
   const [setlistAoVivo, setSetlistAoVivo] = useState(null)
-  // Música atual da banda, compartilhada no próprio evento: quem avança
-  // (na mão ou pelo ouvido na mesa) leva todos os aparelhos junto
+  // Música atual da banda, compartilhada no próprio evento. Uma pessoa troca
+  // pra todos (palco.condutor); os outros olham outra sem mexer em ninguém
   const [palco, setPalco] = useState(null)
+  // Endereço do Stryx Mesa, quando o evento foi levado pro show
+  const [palcoDoShow, setPalcoDoShow] = useState(event.palcoDoShow || null)
   useEffect(() => {
     return onSnapshot(doc(db, 'ensaios', event.id), (snap) => {
       if (!snap.exists()) return
       const dados = snap.data()
       setSetlistAoVivo(musicasComBloco({ id: snap.id, ...dados }))
       setPalco(dados.palco || null)
+      setPalcoDoShow(dados.palcoDoShow || null)
     })
   }, [event.id])
-  // "Só eu": navega sem mexer na tela dos outros (olhar a cifra da
-  // próxima, conferir o tom de outra). Voltar ao vivo retoma a da banda
+  // Quem não troca e vai olhar outra música sai do ao vivo ("Só eu").
+  // Voltar retoma a da banda
   const [seguindo, setSeguindo] = useState(true)
   const repertorioMudou = setlistAoVivo &&
     JSON.stringify(setlistAoVivo.map((s) => s.id)) !== JSON.stringify(setlistAtivo.map((s) => s.id))
@@ -143,16 +145,24 @@ export default function PerformanceMode({ event, onClose }) {
     gravacao.catch(() => alert('Não deu pra salvar agora. Confere a internet e tenta de novo.'))
   }
 
-  // Grava o alvo (a música), não "avança um": dois aparelhos apertando
-  // Próxima juntos no fim da música chegam na mesma, sem pular uma
-  const moverPara = (novoIdx, { anteriorTocando = false, motivo = 'manual' } = {}) => {
+  const condutor = palco?.condutor || null
+  const euTroco = condutor?.uid === user.uid
+  const avisarFalha = () => showToast('Não deu pra levar a banda junto. Confere a internet.')
+
+  // Grava o alvo (a música), não "avança um": dois toques seguidos numa rede
+  // lenta chegam na mesma, sem pular uma
+  const moverPara = (novoIdx, { anteriorTocando = false } = {}) => {
     const alvo = setlist[novoIdx]
     if (!alvo) return
     setIdx(novoIdx)
-    if (!seguindo) return
+    if (!euTroco) {
+      setSeguindo(novoIdx === idxDoPalco)
+      return
+    }
+    setSeguindo(true)
     updateDoc(doc(db, 'ensaios', event.id), {
-      palco: { songId: alvo.id, idx: novoIdx, anteriorTocando, motivo, em: new Date().toISOString(), por: user.uid },
-    }).catch(() => showToast('Não deu pra levar a banda junto. Confere a internet.'))
+      'palco.songId': alvo.id, 'palco.idx': novoIdx, 'palco.anteriorTocando': anteriorTocando, 'palco.em': new Date().toISOString(),
+    }).catch(avisarFalha)
   }
   // Avançar uma: a anterior pode ainda estar terminando, então o final
   // dela fica à vista. Voltar ou pular pela lista não tem "anterior tocando"
@@ -163,32 +173,32 @@ export default function PerformanceMode({ event, onClose }) {
     if (idxAtual > 0) moverPara(idxAtual - 1)
   }
 
-  // Ouvido na mesa (só no aparelho ligado nela): avança na reta final com
-  // o final da anterior à vista, e limpa esse aviso quando ela acaba
-  const [ouvirAqui] = useState(podeOuvirAqui)
-  const avancarPelaMesa = (anteriorTocando) => {
-    if (idxAtual < setlist.length - 1) moverPara(idxAtual + 1, { anteriorTocando, motivo: 'mesa' })
-  }
-  const anteriorTerminou = () => {
-    if (!palco?.anteriorTocando) return
-    updateDoc(doc(db, 'ensaios', event.id), { 'palco.anteriorTocando': false }).catch(() => {})
+  // Um botão só: volta pra da banda, assume a troca ou passa a vez
+  const aoTocarNaTroca = () => {
+    if (!seguindo && !euTroco && idxDoPalco !== null) { setSeguindo(true); return }
+    if (euTroco) {
+      if (window.confirm('Passar a vez? Outra pessoa vai precisar assumir a troca das músicas.')) {
+        updateDoc(doc(db, 'ensaios', event.id), { 'palco.condutor': deleteField() }).catch(avisarFalha)
+      }
+      return
+    }
+    if (condutor && !window.confirm(`Trocar as músicas pra todos no lugar de ${condutor.nome}?`)) return
+    const daqui = setlist[idxAtual]
+    setSeguindo(true)
+    updateDoc(doc(db, 'ensaios', event.id), {
+      'palco.condutor': { uid: user.uid, nome: firstName(user.displayName || user.email) },
+      ...(idxDoPalco === null ? { 'palco.songId': daqui.id, 'palco.idx': idxAtual, 'palco.anteriorTocando': false, 'palco.em': new Date().toISOString() } : {}),
+    }).catch(avisarFalha)
   }
 
-  const alternarSeguir = () => {
-    if (seguindo) setIdx(idxAtual) // o "só eu" começa de onde a banda está
-    setSeguindo(!seguindo)
-  }
-
-  // Final da anterior: até a mesa ouvir que ela acabou (o ouvido limpa o
-  // aviso). Avanço na mão não tem quem ouça, então some sozinho em 45s; o
-  // da mesa tem 3min de folga caso o aparelho que ouve caia no meio
+  // Final da anterior: some sozinho em 45s, ou no ✕
   const [fimOcultoEm, setFimOcultoEm] = useState(null)
   const anteriorTocando = aoVivo && palco?.anteriorTocando && fimOcultoEm !== palco.em
   useEffect(() => {
     if (!palco?.anteriorTocando) return
-    const t = setTimeout(() => setFimOcultoEm(palco.em), palco.motivo === 'manual' ? 45000 : 180000)
+    const t = setTimeout(() => setFimOcultoEm(palco.em), 45000)
     return () => clearTimeout(t)
-  }, [palco?.anteriorTocando, palco?.motivo, palco?.em])
+  }, [palco?.anteriorTocando, palco?.em])
 
   // Swipe horizontal em vez de toque simples — a área central é quase a
   // tela inteira, e um toque só (pra acordar a tela, ajeitar o pedestal,
@@ -261,25 +271,16 @@ export default function PerformanceMode({ event, onClose }) {
           {idxAtual + 1} / {setlist.length} <span aria-hidden="true">▾</span>
         </button>
         <button
-          className={`perf-sync ${seguindo ? 'on' : 'solo'}`}
-          onClick={alternarSeguir}
-          title={seguindo
-            ? 'Ao vivo: avançar aqui leva a banda toda junto. Toque pra navegar só no seu aparelho'
-            : 'Só você: navegar aqui não mexe na tela dos outros. Toque pra voltar pra música da banda'}
+          className={`perf-sync ${seguindo || euTroco ? 'on' : 'solo'}`}
+          onClick={aoTocarNaTroca}
+          title={euTroco ? 'O que você troca aqui muda pra banda toda. Toque pra passar a vez'
+            : !seguindo && idxDoPalco !== null ? 'Só você está vendo esta música. Toque pra voltar pra da banda'
+              : 'Toque pra você trocar as músicas pra todos'}
         >
-          {seguindo ? '🔗 Ao vivo' : '👤 Só eu · voltar'}
+          {euTroco ? '🔗 Você troca pra todos'
+            : !seguindo && idxDoPalco !== null ? '👤 Só eu · voltar'
+              : condutor ? `🔗 ${condutor.nome} troca` : '🔗 Eu troco pra todos'}
         </button>
-        {ouvirAqui && (
-          <OuvidoMesa
-            musicaChave={`${idxAtual}:${current.id}`}
-            idxAtual={idxAtual}
-            duracaoSeg={current.duracaoSeg || null}
-            podeAvancar={idxAtual < setlist.length - 1}
-            aoVivo={seguindo}
-            onAvancar={avancarPelaMesa}
-            onAnteriorTerminou={anteriorTerminou}
-          />
-        )}
         <span className="perf-event-name">
           {event.type === 'apresentacao' ? '🎤' : '🎸'} {formatData(event.date, { curta: true })}
           {horarioEvento ? ` · ${horarioEvento}` : ''}
@@ -287,6 +288,12 @@ export default function PerformanceMode({ event, onClose }) {
         </span>
         <button className="perf-close" aria-label="Sair do modo palco" title="Sair do modo palco" onClick={onClose}>✕</button>
       </div>
+
+      {palcoDoShow && (
+        <a className="perf-show" href={palcoDoShow} target="_blank" rel="noreferrer">
+          🎧 No show, use o palco da mesa: retorno, Falar e click
+        </a>
+      )}
 
       {repertorioMudou && (
         <button className="perf-update-chip" onClick={aplicarAtualizacao}>

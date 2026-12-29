@@ -4,7 +4,8 @@ const tela = document.getElementById('tela')
 let visao = null
 let noAr = false
 let recado = null
-let aba = 'ensaio'
+let aba = 'show'
+let lista = { versao: 0, musicas: [] }
 let micDaSala = null, micDoApito = 13, saidaDoApito = 0
 let repetir = null // estourou: baixa o ganho e já grava de novo
 const desmarcados = new Set()
@@ -67,6 +68,49 @@ function telaDoEnsaio(v) {
           el('button', { class: 'btn', type: 'button', disabled: !v.pronta || !v.mudados,
             onclick: () => confirm('Devolver tudo que o Stryx Mesa mudou desde que abriu?') && fazer('comeco', {}, (r) => `Voltando ${r.n} ajuste(s) ao começo.`) }, 'Voltar ao começo do ensaio')))),
   ]
+}
+
+// ── Show ─────────────────────────────────────────────────────────────
+async function abrirArquivo(e) {
+  const f = e.target.files?.[0]
+  if (!f) return
+  try { await fazer('receberShow', JSON.parse(await f.text()), (r) => `${r.musicas} músicas carregadas.`) } catch { recado = 'Esse arquivo não é um show do The Stryx.'; desenhar() }
+}
+
+function telaDoShow(v) {
+  const s = v.show, c = v.click
+  const atual = lista.musicas[s.atual], proxima = lista.musicas[s.atual + 1]
+  const celulares = v.retornos.flatMap((r) => r.aparelhos.map((a) => [a.id, r.nome]))
+  const quem = s.condutor ? `${s.condutor.nome} troca as músicas pra todos.` : 'Ninguém no celular assumiu a troca. Só este Mac troca.'
+  const arquivo = el('label', { class: 'btn' }, s.total ? 'Abrir outro arquivo de show' : 'Abrir arquivo de show', el('input', { type: 'file', accept: '.json,application/json', class: 'escondido', onchange: abrirArquivo }))
+  return [el('div', { class: 'colunas' },
+    el('section', { class: 'cartao' }, el('h2', {}, 'Celulares da banda'),
+      v.qr?.url ? [el('p', { class: 'sub' }, 'No Wi-Fi do roteador, aponte a câmera. É a mesma tela pra músicas, retorno, Falar e click:'), v.qr.linhas.length > 0 && qr(v.qr), el('p', { class: 'url' }, v.qr.url)]
+        : el('p', { class: 'sub' }, 'Este Mac está sem rede. Entre no Wi-Fi do roteador da banda.')),
+    el('div', { style: 'display:grid;gap:20px' },
+      el('section', { class: 'cartao' }, el('h2', {}, s.evento?.nome || 'Músicas do show'),
+        !s.total && el('p', {}, 'Com internet, abra o evento no The Stryx, neste Mac, e clique em "Levar pro show". Depois não precisa mais de internet.'),
+        atual && el('p', { class: 'grande' }, `${s.atual + 1} de ${s.total} · ${atual.titulo}`),
+        atual && el('p', { class: 'sub' }, [atual.tom && `♪ ${atual.tom}`, atual.bpm ? `${atual.bpm} BPM` : 'sem BPM', proxima ? `próxima: ${proxima.titulo}` : 'última música'].filter(Boolean).join(' · ')),
+        s.sugestao && proxima && el('p', { class: 'faixa' }, 'O som parou. Se a música acabou, passe pra próxima.'),
+        atual && el('div', { class: 'linha' },
+          el('button', { class: 'btn', type: 'button', disabled: s.atual === 0, onclick: () => fazer('trocarMusica', { indice: s.atual - 1 }) }, '‹ Anterior'),
+          el('button', { class: 'btn principal', type: 'button', disabled: !proxima, onclick: () => fazer('trocarMusica', { indice: s.atual + 1 }) }, 'Próxima pra todos ›'),
+          escolha('Ir pra música', s.atual, lista.musicas.map((x, i) => [i, `${i + 1}. ${x.titulo}`]), (x) => fazer('trocarMusica', { indice: Number(x) }))),
+        el('div', { class: 'linha' }, arquivo)),
+      el('section', { class: 'cartao' }, el('h2', {}, 'Quem troca as músicas'), el('p', {}, quem),
+        el('div', { class: 'linha' }, escolha('Quem troca as músicas', celulares.find(([, n]) => n === s.condutor?.nome)?.[0] || '', [['', 'Só este Mac'], ...celulares], (x) => fazer('condutor', { id: x || null }))),
+        el('label', { class: 'linha' }, el('input', { type: 'checkbox', checked: s.avisar, onchange: (e) => fazer('avisoDoFim', { avisar: e.target.checked }) }), 'Avisar quem troca quando parecer que a música acabou'),
+        s.avisar && el('div', { class: 'linha' }, 'Conta como silêncio abaixo de', escolha('Limite do silêncio', s.limiar, comAtual([-55, -50, -45, -40, -35, -30], s.limiar), (x) => fazer('avisoDoFim', { limiar: Number(x) })),
+          el('span', { class: 'sub num' }, `agora: ${s.nivel} dB`)),
+        el('p', { class: 'sub' }, 'É só um aviso. A música nunca troca sozinha.')),
+      el('section', { class: 'cartao' }, el('h2', {}, 'Click'),
+        c.preparado ? [el('p', {}, c.ouvindo.length ? `Ligado no retorno de ${c.ouvindo.join(', ')}${c.tocando ? `, a ${c.bpm} BPM` : ', parado'}.` : 'Pronto. Cada um liga no próprio celular, e só ouve no próprio retorno.'),
+          el('p', { class: 'sub' }, 'Só pra quem usa fone: numa caixa de retorno, o click vaza pros microfones.'),
+          el('div', { class: 'linha' }, c.tocando && el('button', { class: 'btn', type: 'button', onclick: () => fazer('pararClick') }, 'Parar o click'),
+            el('button', { class: 'btn', type: 'button', disabled: !v.pronta || !v.rede, onclick: () => confirm('Devolver o efeito 3 da mesa a como era? O click deixa de funcionar.') && fazer('desmontarClick', {}, 'O efeito 3 voltou a ser como era.') }, 'Tirar o click da mesa'))]
+          : [el('p', {}, 'O click usa o retorno do efeito 3, com a saída pro PA fechada. Prepare uma vez, e ele fica guardado na mesa.'),
+            el('div', { class: 'linha' }, el('button', { class: 'btn principal', type: 'button', disabled: !v.pronta || !v.rede, onclick: () => fazer('prepararClick', {}, 'Click pronto. O público não ouve.') }, 'Preparar o click'))])))]
 }
 
 // ── Passagem de som ──────────────────────────────────────────────────
@@ -174,7 +218,7 @@ function telaDasCaixas(v) {
 }
 
 const pintor = redesenhar(tela, montar)
-const desenhar = () => { if (visao) pintor.aplicar([visao, noAr, recado, aba, micDaSala, micDoApito, saidaDoApito, [...desmarcados], visao.passagem?.fase === 'gravando' ? Math.floor(agora() / 500) : 0]) }
+const desenhar = () => { if (visao) pintor.aplicar([aba === 'show' ? visao : { ...visao, show: 0, click: 0 }, lista.versao, noAr, recado, aba, micDaSala, micDoApito, saidaDoApito, [...desmarcados], visao.passagem?.fase === 'gravando' ? Math.floor(agora() / 500) : 0]) }
 
 function montar() {
   const v = visao
@@ -200,15 +244,16 @@ function montar() {
       el('div', { class: 'linha' },
         el('button', { class: 'btn principal', type: 'button', onclick: () => fazer('liberar', { id: p.id, sim: true }) }, 'Liberar'),
         el('button', { class: 'btn', type: 'button', onclick: () => fazer('liberar', { id: p.id, sim: false }) }, 'Recusar')))),
-    el('div', { class: 'abas', role: 'tablist' }, [['ensaio', 'Retornos'], ['passagem', 'Passagem de som'], ['caixas', 'Caixas']].map(([id, t]) =>
+    el('div', { class: 'abas', role: 'tablist' }, [['show', 'Show'], ['ensaio', 'Retornos'], ['passagem', 'Passagem de som'], ['caixas', 'Caixas']].map(([id, t]) =>
       el('button', { class: 'btn', type: 'button', role: 'tab', 'aria-selected': String(aba === id), onclick: () => { aba = id; desenhar() } }, t))),
-    ...(aba === 'passagem' ? telaDaPassagem(v) : aba === 'caixas' ? telaDasCaixas(v) : telaDoEnsaio(v)),
+    ...(aba === 'passagem' ? telaDaPassagem(v) : aba === 'caixas' ? telaDasCaixas(v) : aba === 'show' ? telaDoShow(v) : telaDoEnsaio(v)),
   ]
 }
 
 ouvir('/api/mac/ouvir', (v) => {
   visao = v
   noAr = true
+  if (v.show.versao && v.show.versao !== lista.versao) fetch('/api/show').then((r) => r.json()).then((l) => { lista = l; desenhar() }).catch(() => {})
   if (repetir && v.passagem.fase === 'pronta' && v.passagem.canal === repetir) { const n = repetir; repetir = null; fazer('gravarCanal', { canal: n }) }
   desenhar()
 }, () => { noAr = false; desenhar() })

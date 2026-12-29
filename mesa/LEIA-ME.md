@@ -1,6 +1,6 @@
 # Stryx Mesa
 
-Liga a banda à MR-18 sem internet: retorno no celular, botão Falar, passagem de som guiada e medição das caixas.
+A tela única da banda no show, sem internet: músicas, retorno, Falar e click. No Mac, também passagem de som guiada e medição das caixas.
 
 ## Abrir
 
@@ -13,12 +13,20 @@ Abrir não muda nada na mesa. Se ela não aparecer, entre por um minuto no Wi-Fi
 
 Na mesa, em Setup > Audio/MIDI, `USB Rx`, `USB Tx` e `USB/OSC` precisam estar marcados.
 
-## Retorno e Falar
+## Antes de sair, com internet
 
-- Cada um aponta a câmera para o QR code, escolhe o nome, e você libera no Mac. Só na primeira vez.
-- Arraste o fader para mudar. Encostar o dedo não muda nada.
+No The Stryx, neste Mac e com o Stryx Mesa aberto, abra o evento e clique em **🎒 Levar pro show**. Se o navegador não deixar, ele baixa um arquivo: abra pelo botão da aba Show. Daí em diante não precisa de internet. Mudou o repertório? Leve de novo.
+
+## No celular
+
+- Cada um aponta a câmera para o QR code, escolhe o nome, e você libera no Mac. Só na primeira vez. Quem não tem retorno pode usar **Só ver as músicas**.
+- **Músicas:** uma pessoa troca para todos. Os outros podem espiar outra música sem mexer em ninguém. Para mudar quem troca, toque em "Fulano troca" ou escolha no Mac. Um pedal Bluetooth que mande seta ou Page Down no celular de quem troca também serve.
+- O som da mesa só **avisa** quem troca quando parecer que a música acabou. Nunca troca sozinho.
+- **Retorno:** arraste o fader para mudar. Encostar o dedo não muda nada. O limite vale para subir; o que já estava mais alto continua como estava.
 - **Falar** liga com um toque e desliga com outro. Ligado, a voz sai do PA e abre nos retornos. Se o celular bloquear a tela ou perder o Wi-Fi, desliga sozinho em 2 segundos. No Mac também dá para desligar.
-- O limite vale para subir. O que já estava mais alto continua como estava.
+- **Click** toca só no retorno de quem ligou, no BPM da música. Quem liga depois entra no mesmo tempo. Trocou a música, ele para e espera alguém tocar em Começar. Só para quem usa fone.
+
+Na primeira vez, clique em **Preparar o click** na aba Show. Ele usa o retorno do efeito 3 da mesa, com a saída para o PA fechada, e "Tirar o click da mesa" devolve como era.
 
 ## Passagem de som
 

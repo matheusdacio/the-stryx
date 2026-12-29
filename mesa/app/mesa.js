@@ -23,6 +23,8 @@ const FALA_SOLTA_MS = 2000
 const INTERVALO_DO_PAR_MS = 80
 const ANTES_DO_FADER = 3 // ponto do envio: até 3 vem antes do fader
 
+const igual = (endereco, a, b) => a === b || Math.abs(a - b) <= (inteiro(endereco) ? 0 : 0.007)
+
 export function proximoPasso(atual, alvo, ms = PASSO_MS) {
   if (alvo <= atual) return alvo
   const teto = Math.max(paraDb(atual) + (SUBIDA_DB_POR_SEG * ms) / 1000, PISO_DA_SUBIDA)
@@ -141,7 +143,11 @@ export class Mesa extends EventEmitter {
 
   receber(buf, de) {
     const medidor = abrirMedidor(buf)
-    if (medidor) { this.emit(medidor.endereco, medidor.valores); return }
+    if (medidor) {
+      if (de.address === this.endereco?.host) this.ouvidaEm = Date.now()
+      this.emit(medidor.endereco, medidor.valores)
+      return
+    }
     const m = abrir(buf)
     if (!m || !m.valores.length) return
     if (m.endereco === '/xinfo') {
@@ -190,7 +196,8 @@ export class Mesa extends EventEmitter {
         for (let i = 0; i < lista.length; i += 24) {
           const lote = lista.slice(i, i + 24)
           lote.forEach((e) => this.perguntar(e))
-          for (let t = 0; t < 12 && lote.some((e) => c.falta.has(e)); t++) await new Promise((ok) => setTimeout(ok, 10))
+          // O Wi-Fi às vezes trava por uns segundos: aí espera mais, em vez de desistir
+          for (let t = 0; t < (Date.now() - this.ouvidaEm > 400 ? 50 : 12) && lote.some((e) => c.falta.has(e)); t++) await new Promise((ok) => setTimeout(ok, 10))
         }
       }
     } finally {
@@ -253,7 +260,7 @@ export class Mesa extends EventEmitter {
       // O lado que ficou mais longe do pedido
       const real = lados.map((l) => lidos.get(l)).filter((x) => x !== undefined).sort((a, b) => Math.abs(b - queria) - Math.abs(a - queria))[0]
       if (real === undefined || this.conferencias.has(endereco) || this.alvos.has(endereco)) return
-      if (Math.abs(real - queria) <= (inteiro(endereco) ? 0 : 0.007)) {
+      if (igual(endereco, real, queria)) {
         if (!this.fala?.salvo.has(endereco)) for (const l of lados) if (lidos.has(l)) this.valores.set(l, lidos.get(l))
       } else if (tentativa < 3 && this.escrever(endereco, textoDe(endereco, queria))) {
         for (const l of lados) this.valores.set(l, queria)
@@ -392,7 +399,7 @@ export class Mesa extends EventEmitter {
       while (this.fila.length || this.escoando) await dormir(10)
       const errados = async (lista) => {
         const { lidos } = await this.consultar(this.comPares(lista.map(([e]) => e)))
-        const bom = (e, v) => lidos.has(e) && Math.abs(lidos.get(e) - v) <= (inteiro(e) ? 0 : 0.007)
+        const bom = (e, v) => lidos.has(e) && igual(e, lidos.get(e), v)
         const ruins = lista.filter(([e, v]) => !this.lados(e).every((l) => bom(l, v)))
         for (const [e] of lista) if (!ruins.some(([r]) => r === e)) for (const l of this.lados(e)) this.valores.set(l, lidos.get(l))
         return ruins
@@ -428,6 +435,18 @@ export class Mesa extends EventEmitter {
       } else this.emit('aviso', 'Não consegui devolver tudo depois da medição. Use "Devolver como estava".')
       this.emit('mudou')
     }
+  }
+
+  // Ajuste que passa a ser o normal da mesa: "voltar ao começo" não desfaz
+  assumir(prefixo) {
+    for (const [e, v] of this.valores) if (e.startsWith(prefixo)) { this.comeco.set(e, v); this.mudados.delete(e) }
+  }
+
+  // Medidor sempre ligado, enquanto houver rede
+  assinarMedidor(n) {
+    const pedir = () => this.naRede && this.rede.send(montar('/meters', `/meters/${n}`, 's'), this.endereco.porta, this.endereco.host, () => {})
+    this.relogios.push(setInterval(pedir, 4000))
+    this.on('mudou', () => { if (this.naRede && !this[`m${n}`]) { this[`m${n}`] = true; pedir() } })
   }
 
   async medidor(n, ms) {

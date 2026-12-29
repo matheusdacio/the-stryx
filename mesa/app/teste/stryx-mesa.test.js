@@ -12,7 +12,7 @@ import { alvosDaRede, proximoPasso } from '../mesa.js'
 import * as p from '../protocolo.js'
 import { iniciar } from '../servidor.js'
 import { real } from '../regulagem.js'
-import { Simulada, SomFalso } from './simulada.js'
+import { Simulada, SomFalso, clickFalso } from './simulada.js'
 
 const espera = (ms) => new Promise((ok) => setTimeout(ok, ms))
 async function ate(cond, ms = 6000, oque = 'condição') {
@@ -21,6 +21,7 @@ async function ate(cond, ms = 6000, oque = 'condição') {
 }
 const perto = (a, b, t = 0.002) => a === b || Math.abs(a - b) <= t
 
+const doClick = []
 let sim, som, app, pasta, usb, clienteUsb, base
 const T1 = 'a'.repeat(32)
 const T2 = 'b'.repeat(32)
@@ -40,7 +41,8 @@ before(async () => {
   som = new SomFalso(sim)
   pasta = mkdtempSync(join(tmpdir(), 'stryx-'))
   app = await iniciar({
-    porta: 0, pasta, conferirMs: 120, som, tempos: { trechoSeg: 0.3, assentarMs: 20, ruidoSeg: 4 }, alvos: [{ host: '127.0.0.1', porta: sim.porta }],
+    porta: 0, pasta, conferirMs: 120, som, click: clickFalso(doClick),
+    tempos: { trechoSeg: 0.3, assentarMs: 20, ruidoSeg: 4, show: { comecouMs: 60, tocouMs: 300, parouMs: 200, respiroMs: 100 } }, alvos: [{ host: '127.0.0.1', porta: sim.porta }],
     comandoUsb: [process.execPath, fileURLToPath(new URL('./ponte-falsa.js', import.meta.url)), String(usb.address().port)],
   })
   base = `http://localhost:${app.porta}`
@@ -75,7 +77,7 @@ test('procura a mesa em todos os endereços da rede, e só nela', () => {
 })
 test('ligar e ler não muda nada na mesa', () => {
   assert.equal(sim.escritas.length, 0)
-  assert.equal(sim.recebidos.filter((m) => m.valores.length).length, 0, 'a rede só faz perguntas')
+  assert.equal(sim.recebidos.filter((m) => m.valores.length && m.endereco !== '/meters').length, 0, 'a rede só faz perguntas')
 })
 test('celular precisa ser liberado no Mac', async () => {
   assert.equal((await api('ajuste', { fonte: 'ch08', v: 0.5 })).codigo, 403)
@@ -282,4 +284,83 @@ test('canais em par: um fader só, sem rajada, e os dois lados juntos', async ()
 })
 test('celular não alcança a parte técnica', async () => {
   for (const a of ['gravarCanal', 'aplicarCanal', 'aplicarCortes', 'medirCaixas']) assert.equal((await api(a, { canal: 1 })).codigo, 404)
+})
+
+// ── Show e click ────────────────────────────────────────────────────
+const SHOW = { evento: { id: 'e1', nome: 'Ensaio' }, musicas: [{ id: 'a', titulo: 'Um', bpm: 120, notas: 'Final seco' }, { id: 'b', titulo: 'Dois', bpm: '95' }, { id: 'c', titulo: 'Três' }, { titulo: '' }, null] }
+const tocarPor = async (ms, niveis) => { for (const f = Date.now() + ms; Date.now() < f;) { sim.canaisEm(niveis); await espera(20) } }
+
+test('show: só o The Stryx, de dentro do Mac, manda as músicas', async () => {
+  const mandar = (origin, extra = {}) => fetch(`${base}/api/mac/receberShow`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-stryx': '1', origin, ...extra }, body: JSON.stringify(SHOW) })
+  const p1 = await fetch(`${base}/api/mac/receberShow`, { method: 'OPTIONS', headers: { origin: 'https://matheusdacio.github.io' } })
+  assert.equal(p1.status, 204); assert.equal(p1.headers.get('access-control-allow-origin'), 'https://matheusdacio.github.io')
+  assert.equal((await mandar('https://outro.site')).headers.get('access-control-allow-origin'), null)
+  const r = await (await mandar('https://matheusdacio.github.io')).json()
+  assert.equal(r.musicas, 3); assert.match(r.endereco, /^http:\/\/[^/]+\.local:\d+$/)
+  const l = await (await fetch(`${base}/api/show`)).json()
+  assert.deepEqual(l.musicas.map((m) => [m.titulo, m.bpm]), [['Um', 120], ['Dois', 95], ['Três', null]])
+  assert.equal((await api('mac/receberShow', { musicas: [] })).codigo, 409, 'evento vazio não apaga o que tem')
+  assert.equal(app.show.dados.musicas.length, 3)
+})
+test('show: uma pessoa troca pra todos, e só ela', async () => {
+  assert.equal((await api('trocarMusica', { indice: 1 })).codigo, 409)
+  await api('conduzir', { sim: true })
+  assert.equal((await api('trocarMusica', { indice: 1 })).codigo, 200)
+  assert.equal((await api('trocarMusica', { indice: 2 }, T2)).codigo, 409); assert.equal(app.show.dados.atual, 1)
+  await api('conduzir', { sim: true }, T2)
+  assert.equal((await api('trocarMusica', { indice: 0 })).codigo, 409, 'passou a vez')
+  assert.equal((await api('trocarMusica', { indice: 0 }, T2)).codigo, 200)
+  for (const indice of [-1, 9, 1.5, 'x', null]) assert.equal((await api('trocarMusica', { indice }, T2)).codigo, 409)
+  assert.equal(JSON.parse(readFileSync(join(pasta, 'show.json'), 'utf8')).atual, 0, 'reabrir volta pra onde parou')
+})
+test('show: silêncio só avisa; parada curta não, e a música nunca troca sozinha', async () => {
+  await ate(() => sim.quemOuve, 6000, 'assinar o medidor')
+  app.show.esquecer(); app.show.anterior = null
+  await tocarPor(500, { 8: -15 }); await tocarPor(120, {}); assert.equal(app.show.sugestao, false, 'parada curta')
+  await tocarPor(150, { 8: -15 }); await tocarPor(400, { 13: -10 }); assert.equal(app.show.sugestao, true, 'voz falando não conta como música')
+  assert.equal(app.show.dados.atual, 0)
+  await tocarPor(200, { 8: -15 }); assert.equal(app.show.sugestao, false, 'a banda voltou')
+  await tocarPor(200, { 8: -15 }); await api('trocarMusica', { indice: 1 }, T2)
+  assert.equal(app.show.terminandoAnterior, true); await tocarPor(250, {}); assert.equal(app.show.terminandoAnterior, false)
+})
+test('click: precisa preparar, e prepara com o PA fechado antes de tudo', async () => {
+  assert.equal((await api('click', { ligado: true })).codigo, 409)
+  const antes = new Map(sim.estado), n = sim.escritas.length
+  sim.estado.set('/ch/02/mix/09/level', 0.3); assert.equal((await api('mac/prepararClick')).codigo, 409, 'efeito em uso')
+  sim.estado.set('/ch/02/mix/09/level', 0); assert.equal(sim.escritas.length, n)
+  assert.equal((await api('mac/prepararClick')).codigo, 200)
+  const ordem = sim.escritas.slice(n).map(([e]) => e)
+  assert.ok(ordem.indexOf('/rtn/3/mix/lr') < ordem.indexOf('/rtn/3/preamp/rtnsw')); assert.equal(sim.estado.get('/rtn/3/mix/lr'), 0)
+  assert.ok([...sim.estado].filter(([e, v]) => antes.get(e) !== v).every(([e]) => e.startsWith('/rtn/3/')))
+})
+test('click: abre só no retorno de quem ligou, no tempo da música', async () => {
+  doClick.length = 0
+  await api('trocarMusica', { indice: 0 }, T2)
+  assert.equal((await api('click', { ligado: true })).codigo, 200)
+  assert.deepEqual(doClick.slice(-1), ['comecar 120'])
+  await ate(() => perto(sim.estado.get('/rtn/3/mix/03/level'), 0.5), 3000)
+  for (const r of [1, 2, 4, 5, 6]) assert.equal(sim.estado.get(`/rtn/3/mix/0${r}/level`), 0)
+  const n = doClick.length
+  await api('click', { ligado: true }, T2); assert.equal(doClick.length, n, 'quem entra depois não recomeça o click')
+  await api('click', { ligado: false }, T2); assert.ok(app.click.tocando)
+  await ate(() => sim.estado.get('/rtn/3/mix/05/level') === 0, 2000)
+  await api('clickDoUm'); assert.equal(doClick.at(-1), 'comecar 120'); assert.equal((await api('clickDoUm', {}, T2)).codigo, 409)
+})
+test('click: trocar de música para, e não começa sozinho', async () => {
+  await api('trocarMusica', { indice: 1 }, T2)
+  assert.equal(doClick.at(-1), 'parar'); assert.equal(app.click.tocando, null); assert.equal(app.click.bpm, 95); assert.ok(app.click.ligados.has(T1))
+  await api('clickDoUm'); assert.equal(doClick.at(-1), 'comecar 95')
+  await api('trocarMusica', { indice: 2 }, T2); assert.equal((await api('clickDoUm')).codigo, 409, 'sem BPM')
+  await api('trocarMusica', { indice: 0 }, T2); await api('clickDoUm')
+})
+test('click: abriu no PA por fora, para na hora', async () => {
+  sim.estado.set('/rtn/3/mix/lr', 1); sim.s.send(p.montar('/rtn/3/mix/lr', 1, 'i'), app.mesa.rede.address().port, '127.0.0.1')
+  await ate(() => !app.click.tocando, 2000, 'parar'); assert.equal(doClick.at(-1), 'parar')
+  sim.estado.set('/rtn/3/mix/lr', 0); sim.s.send(p.montar('/rtn/3/mix/lr', 0, 'i'), app.mesa.rede.address().port, '127.0.0.1')
+  await ate(() => app.click.preparado, 2000)
+})
+test('click: desmontar devolve o efeito 3 como era', async () => {
+  await api('click', { ligado: false })
+  assert.equal((await api('mac/desmontarClick')).codigo, 200)
+  for (const [e, v] of Object.entries({ 'config/name': '', 'mix/lr': 1, 'preamp/rtnsw': 0, 'config/rtnsrc': 2, 'mix/03/level': 0 })) assert.equal(sim.estado.get(`/rtn/3/${e}`), v, e)
 })

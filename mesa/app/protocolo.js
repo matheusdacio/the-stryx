@@ -19,13 +19,14 @@ export const baseDaFonte = (id) => FONTES.find((f) => f.id === id)?.base
 export const envio = (id, retorno) => `${baseDaFonte(id)}/mix/${dois(retorno)}/level`
 export const pontoDoEnvio = (id, retorno) => `${baseDaFonte(id)}/mix/${dois(retorno)}/tap`
 export const volume = (retorno) => `/bus/${retorno}/mix/fader`
+export const envioDoClick = (retorno) => `/rtn/3/mix/${dois(retorno)}/level`
 export const faderDoCanal = (id) => `${baseDaFonte(id)}/mix/fader`
 
 // Lista fechada: é só isto que o programa consegue mudar. Ganho, phantom,
 // Main e roteamento ficam fora, mesmo que alguém peça
 const GRAVAVEIS = [
   /^\/ch\/(0[1-9]|1[0-6])\/mix\/0[1-6]\/level$/,
-  /^\/rtn\/(aux|4)\/mix\/0[1-6]\/level$/,
+  /^\/rtn\/(aux|3|4)\/mix\/0[1-6]\/level$/, // 3 é o click
   /^\/bus\/[1-6]\/mix\/fader$/,
   /^\/ch\/(0[1-9]|1[0-6])\/mix\/fader$/, // só o botão Falar usa
 ]
@@ -135,6 +136,7 @@ export const ESSENCIAIS = [
   ]),
   ...RETORNOS.flatMap((r) => [`/bus/${r}/config/name`, `/bus/${r}/config/color`, volume(r), `/bus/${r}/mix/on`]),
   ...PARES.map(elo),
+  ...['mix/lr', 'preamp/rtnsw', 'config/rtnsrc', 'mix/on', 'mix/fader'].map((c) => `/rtn/3/${c}`), ...RETORNOS.map(envioDoClick),
 ]
 
 // Cópia mais completa, guardada em arquivo a cada leitura. Não cobre

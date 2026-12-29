@@ -8,6 +8,15 @@ const ERROS = {
   2: 'O Mac não deixou ouvir a mesa. Libere o Microfone pro Terminal em Ajustes > Privacidade e Segurança.',
   3: 'Não achei o som da mesa na USB.', 4: 'O som da mesa não abriu.', 5: 'Não chegou som nesse canal. Confira o cabo e o phantom.',
 }
+// O click fica com o som aberto, pra começar na hora em que pedem
+export const abrirClick = (ponte) => (canais, aoCair) => {
+  const p = spawn(ponte, ['click', canais.join(',')], { stdio: ['pipe', 'ignore', 'inherit'] })
+  p.stdin.on('error', () => {})
+  p.on('error', aoCair)
+  p.on('close', aoCair)
+  return { mandar: (l) => p.stdin.write(`${l}\n`), fechar: () => { p.off('close', aoCair); p.stdin.end() } }
+}
+
 const paraSom = (b) => new Float32Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.length))
 
 export class Som {

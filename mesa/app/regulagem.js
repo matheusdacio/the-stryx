@@ -31,7 +31,12 @@ const CAMPOS = [
   [`${SAIDA}/eq/[1-6]/f`, curva(20, 20000)],
   [`${SAIDA}/eq/[1-6]/g`, reta(-15, 15)],
   [`${SAIDA}/eq/[1-6]/q`, { de: (v) => curva(0.3, 10).de(1 - v), para: (x) => 1 - curva(0.3, 10).para(x) }],
-  ['/rtn/4/mix/fader', nivel],
+  ['/rtn/[34]/mix/fader', nivel],
+  ['/rtn/3/(?:mix/(?:lr|on)|preamp/rtnsw)', chave],
+  ['/rtn/3/config/color', numero],
+  ['/rtn/3/config/name', { ...numero, texto: (x) => `"${x}"` }],
+  // Par da USB: 0 vira U0102 … 8 vira U1718 (o número sozinho a mesa ignora)
+  ['/rtn/3/config/rtnsrc', { ...numero, texto: (x) => `U${[1, 2].map((n) => String(x * 2 + n).padStart(2, '0')).join('')}` }],
 ].map(([r, c]) => [new RegExp(`^${r}$`), c])
 
 const campo = (endereco) => CAMPOS.find(([r]) => r.test(endereco))?.[1] || null

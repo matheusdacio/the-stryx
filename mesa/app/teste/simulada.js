@@ -2,7 +2,7 @@
 // aplica o que chega pela "USB" (ponte-falsa.js, em texto, nível em dB)
 import { Buffer } from 'node:buffer'
 import dgram from 'node:dgram'
-import { FONTES, PARES, RETORNOS, COMPLETO, abrir, doisLados, elo, envio, faderDoCanal, montar, paraDb, paraNivel, pontoDoEnvio, volume } from '../protocolo.js'
+import { FONTES, PARES, RETORNOS, COMPLETO, abrir, doisLados, elo, envio, envioDoClick, faderDoCanal, montar, paraDb, paraNivel, pontoDoEnvio, volume } from '../protocolo.js'
 
 const NOMES = ['Bumbo', 'Caixa', 'Tom 1', 'Tom 2', 'Over L', 'Over R', 'Surdo', 'Baixo', 'Violao', 'Gtr Base', 'Gtr Solo',
   'Teclado', 'Ana', 'Bia', 'Caio', 'Davi']
@@ -18,8 +18,12 @@ export function estadoInicial() {
     else if (/dca$|mute$/.test(x)) e.set(x, 1)
     else if (/headamp.*gain$/.test(x)) e.set(x, 32 / 72) // 20 dB
   }
+  for (const x of COMPLETO) if (!e.has(x)) e.set(x, 0) // a mesa responde a tudo que existe
   e.set('/lr/eq/on', 0)
   for (const n of PARES) e.set(elo(n), n === 5 ? 1 : 0) // os overs andam juntos
+  for (let c = 1; c <= 16; c++) e.set(`/ch/${String(c).padStart(2, '0')}/mix/09/level`, 0) // efeito 3 livre
+  for (const [c, v] of Object.entries({ 'config/name': '', 'config/color': 7, 'mix/lr': 1, 'preamp/rtnsw': 0, 'config/rtnsrc': 2, 'mix/on': 1, 'mix/fader': 0.75 })) e.set(`/rtn/3/${c}`, v)
+  for (const r of RETORNOS) e.set(envioDoClick(r), 0)
   FONTES.forEach((f, i) => {
     e.set(`${f.base}/config/name`, NOMES[i] ?? (f.id === 'aux' ? 'Talkback' : 'Playlist'))
     e.set(`${f.base}/config/color`, i < 7 ? 4 : i < 12 ? 2 : 5)
@@ -73,6 +77,7 @@ export class Simulada {
     return Math.max(0, this.tocando.db - (E('dyn/thr') * 60 - 60)) * (1 - 1 / RAZOES[E('dyn/ratio')]) * 0.8
   }
   medidores(qual, de) {
+    if (qual === '/meters/1') { this.quemOuve = de; return }
     clearInterval(this.medindo)
     const mandar = () => {
       const v = Array.from({ length: 39 }, (_, i) => (i >= 16 && i < 32 ? -this.aperto(i - 15) : 0))
@@ -85,6 +90,16 @@ export class Simulada {
     setTimeout(() => clearInterval(this.medindo), 10000).unref()
   }
 
+  // Medidor dos canais, mandado pelo teste: { canal: dB }
+  canaisEm(niveis) {
+    if (!this.quemOuve) return
+    const v = Array.from({ length: 40 }, (_, i) => niveis[i + 1] ?? -90)
+    const b = Buffer.alloc(8 + v.length * 2)
+    b.writeInt32BE(4 + v.length * 2); b.writeInt32LE(v.length, 4); v.forEach((x, i) => b.writeInt16LE(Math.round(x * 256), 8 + i * 2))
+    const t = (s) => { const x = Buffer.from(s); return Buffer.concat([x, Buffer.alloc(4 - (x.length % 4))]) }
+    this.s.send(Buffer.concat([t('/meters/1'), t(',b'), b]), this.quemOuve.port, this.quemOuve.address, () => {})
+  }
+
   info() {
     const t = (s) => { const b = Buffer.from(s); return Buffer.concat([b, Buffer.alloc(4 - (b.length % 4))]) }
     return Buffer.concat(['/xinfo', ',ssss', '127.0.0.1', 'MR18-TESTE', 'MR18', '1.25'].map(t))
@@ -94,11 +109,14 @@ export class Simulada {
 
   // Chegou pela USB: "/endereco valor"
   usb(linha) {
-    const [e, t] = linha.split(' ')
+    const [e, t = ''] = linha.split(' ')
     if (!this.estado.has(e)) return
     const fim = e.split('/').pop()
     let v
-    if (t === 'ON' || t === 'OFF') v = t === 'ON' ? 1 : 0
+    if (fim === 'name') v = t.replaceAll('"', '')
+    else if (fim === 'rtnsrc') { if (!/^U\d{4}$/.test(t)) return; v = (Number(t.slice(1, 3)) - 1) / 2 }
+    else if (fim === 'color') v = Number(t)
+    else if (t === 'ON' || t === 'OFF') v = t === 'ON' ? 1 : 0
     else if (e.startsWith('/headamp')) v = (Number(t) + 12) / 72
     else if (fim === 'ratio') v = RAZOES.indexOf(Number(t))
     else if (fim === 'mode' || fim === 'type') v = Number(t)
@@ -152,4 +170,8 @@ export class SomFalso {
     })
   }
   parar() {}
+}
+
+export function clickFalso(registro) {
+  return (canais) => { registro.push(['abriu', canais]); return { mandar: (l) => registro.push(l), fechar: () => registro.push('fechou') } }
 }

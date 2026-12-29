@@ -8,6 +8,8 @@
 //   ponte tocar <canais> <arquivo> [<canalMic> <gravacao>]
 //                    toca um arquivo em canais USB da mesa (ex.: 1,2) e, se
 //                    pedir, grava outro canal ao mesmo tempo
+//   ponte click <canais>
+//                    lê "comecar <bpm>" e "parar" e toca o click
 import AVFoundation
 import CoreAudio
 import CoreImage
@@ -115,6 +117,65 @@ if CommandLine.arguments.count > 3, ["gravar", "tocar"].contains(CommandLine.arg
         if gravando && pego.count < total { sair("nada", 5) }
         try! pego.withUnsafeBytes { Data($0) }.write(to: URL(fileURLWithPath: destinoDoArquivo))
     }
+    sair("pronto", 0)
+}
+
+// ── Click ───────────────────────────────────────────────────────────
+// Lê "comecar <bpm>" e "parar". O tempo é contado em amostras: não atrasa
+if CommandLine.arguments.count > 2, CommandLine.arguments[1] == "click" {
+    let saidas = CommandLine.arguments[2].split(separator: ",").map { Int($0)! - 1 }
+    guard let mesa = acharAudio() else { sair("semmesa", 3) }
+    var bpm = 0.0, pos = 0.0, vindo: Double? = nil
+    let trava = NSLock()
+    var proc: AudioDeviceIOProcID?
+    AudioDeviceCreateIOProcIDWithBlock(&proc, mesa, nil) { _, _, _, sai, _ in
+        trava.lock(); defer { trava.unlock() }
+        if let v = vindo { bpm = v; pos = 0; vindo = nil }
+        var base = 0, n = 0
+        for b in UnsafeMutableAudioBufferListPointer(sai) {
+            let c = Int(b.mNumberChannels)
+            guard let m = b.mData, c > 0 else { continue }
+            memset(m, 0, Int(b.mDataByteSize))
+            n = Int(b.mDataByteSize) / 4 / c
+            if bpm > 0 {
+                let p = m.assumingMemoryBound(to: Float.self), passo = 48000 * 60 / bpm
+                for f in 0..<n {
+                    let t = pos + Double(f), k = (t / passo).rounded(.down), d = (t - k * passo) / 48000
+                    if d < 0.06 {
+                        let forte = Int(k) % 4 == 0
+                        let v = Float((forte ? 0.4 : 0.28) * sin(2 * .pi * (forte ? 1600 : 1000) * d) * exp(-d * 70))
+                        for s in saidas where s >= base && s < base + c { p[f * c + s - base] = v }
+                    }
+                }
+            }
+            base += c
+        }
+        pos += Double(n)
+    }
+    // Só sai som: sem as entradas, o Mac não pede microfone por causa do click
+    var uso = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyIOProcStreamUsage, mScope: kAudioObjectPropertyScopeInput, mElement: kAudioObjectPropertyElementMain)
+    var tam: UInt32 = 0
+    if let p = proc, AudioObjectGetPropertyDataSize(mesa, &uso, 0, nil, &tam) == noErr, tam > 0 {
+        let mem = UnsafeMutableRawPointer.allocate(byteCount: Int(tam), alignment: 16)
+        let u = mem.assumingMemoryBound(to: AudioHardwareIOProcStreamUsage.self)
+        u.pointee.mIOProc = unsafeBitCast(p, to: UnsafeMutableRawPointer.self)
+        if AudioObjectGetPropertyData(mesa, &uso, 0, nil, &tam, mem) == noErr {
+            let onde = MemoryLayout<AudioHardwareIOProcStreamUsage>.offset(of: \.mStreamIsOn)!
+            for i in 0..<Int(u.pointee.mNumberStreams) { mem.storeBytes(of: UInt32(0), toByteOffset: onde + i * 4, as: UInt32.self) }
+            AudioObjectSetPropertyData(mesa, &uso, 0, nil, tam, mem)
+        }
+        mem.deallocate()
+    }
+    guard AudioDeviceStart(mesa, proc) == noErr else { sair("semsom", 4) }
+    print("indo")
+    while let linha = readLine() {
+        let l = linha.split(separator: " ")
+        trava.lock()
+        if l.first == "comecar", l.count > 1, let v = Double(l[1]), v >= 20, v <= 300 { vindo = v }
+        if l.first == "parar" { vindo = 0 }
+        trava.unlock()
+    }
+    AudioDeviceStop(mesa, proc)
     sair("pronto", 0)
 }
 
