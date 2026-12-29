@@ -3,7 +3,7 @@
 // só abre no próprio Mac
 import { execFileSync, spawn } from 'node:child_process'
 import { createServer } from 'node:http'
-import { existsSync, mkdirSync, readFileSync, statSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import { homedir, hostname, networkInterfaces } from 'node:os'
 import { extname, join } from 'node:path'
 import process from 'node:process'
@@ -24,6 +24,9 @@ const TIPOS = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascrip
 const PAGINAS = { '/': 'palco.html', '/mac': 'mac.html' }
 // Só o The Stryx pode mandar o show pra cá, e só de dentro deste Mac
 const DO_STRYX = /^(https:\/\/matheusdacio\.github\.io|http:\/\/localhost:(5173|4173))$/
+
+// Muda a cada versão: o celular recarrega sozinho quando o Mac atualiza
+const PROGRAMA = String(Math.max(...readdirSync(join(AQUI, 'web')).map((f) => Math.round(statSync(join(AQUI, 'web', f)).mtimeMs))))
 
 export function compilarPonte(pasta) {
   // O aplicativo do Mac já traz ela pronta
@@ -81,7 +84,7 @@ export async function iniciar({ porta = 4747, pasta, comandoUsb, alvos, conferir
   }
   const visao = (o) => (o.mac
     ? { ...banda.visaoDoMac(conectados()), qr: endereco(), recados: recados.slice(-5), passagem: passagem.visao(), caixas: caixas.visao(), show: { ...showPara(null), limiar: show.dados.limiar, avisar: show.dados.avisar, nivel: Math.round(show.nivel ?? -90) }, click: { ...click.visao(null), ouvindo: [...new Set(click.ligados.values())].map((r) => banda.nomeDoRetorno(r)) } }
-    : { ...banda.visaoDoCelular(o.token), show: showPara(o.token), click: clickPara(o.token) })
+    : { programa: PROGRAMA, ...banda.visaoDoCelular(o.token), show: showPara(o.token), click: clickPara(o.token) })
   let espera = null
   const avisar = () => {
     espera ||= setTimeout(() => {

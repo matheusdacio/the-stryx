@@ -290,7 +290,7 @@ function desenhar() {
     montada = 'palco'
     ordem = ''
     pintorDasMusicas.esquecer()
-    tela.replaceChildren(el('div', { class: 'topo' }, titulo, sinal), faixa, paginaDasMusicas, paginaDoRetorno, rodape)
+    tela.replaceChildren(el('div', { class: 'topo' }, titulo, sinal), avisoDaTela, faixa, paginaDasMusicas, paginaDoRetorno, rodape)
   }
   const qual = liberado ? aba : 'musicas'
   paginaDasMusicas.hidden = qual !== 'musicas'
@@ -307,6 +307,7 @@ function desenhar() {
   faixa.textContent = texto || ''
   faixa.classList.toggle('fala', Boolean(fala) && texto === fala)
   usar.disabled = !visao.salvo
+  avisoDaTela.hidden = acesa()
 
   // Falar e Click ficam à mão nas duas telas
   const c = visao.click
@@ -344,9 +345,12 @@ function desenhar() {
   for (const f of fontes) faders.get(f.id).atualizar({ ...f, nome: f.eu ? `Eu (${f.nome})` : f.nome, cor: cor(f.cor) })
 }
 
-manterAcesa()
+// Voltou do bloqueio ou acabou de abrir: um toque qualquer segura a tela
+const avisoDaTela = el('p', { class: 'sub centro-texto', hidden: true }, 'Toque na tela uma vez pra ela não apagar.')
+const acesa = manterAcesa(() => desenhar())
 ouvir(`/api/ouvir?aparelho=${eu}`, (v) => {
   if (visao && v.show.atual !== visao.show.atual) { if (olhando === null) verCifra = false; if (olhando === v.show.atual) olhando = null }
+  if (visao && v.programa !== visao.programa) { location.reload(); return } // o Mac atualizou
   if (v.click.agora) relogio = v.click.agora - Date.now()
   visao = v
   noAr = true

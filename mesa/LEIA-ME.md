@@ -25,6 +25,7 @@ No The Stryx, neste Mac e com o Stryx Mesa aberto, abra o evento e clique em **�
 - **Retorno:** arraste o fader para mudar. Encostar o dedo não muda nada. O limite vale para subir; o que já estava mais alto continua como estava.
 - **Falar** liga com um toque e desliga com outro. Ligado, a voz sai do PA e abre nos retornos. Se o celular bloquear a tela ou perder o Wi-Fi, desliga sozinho em 2 segundos. No Mac também dá para desligar.
 - **Click** toca só no retorno de quem ligou, no BPM da música. Quem liga depois entra no mesmo tempo. Trocou a música, ele para e espera alguém tocar em Começar. Só para quem usa fone.
+- **Tela acesa:** um toque na página basta para o celular não apagar enquanto ela estiver aberta. Se apagar mesmo assim, ponha o Bloqueio Automático em Nunca durante o show.
 
 Na primeira vez, clique em **Preparar o click** na aba Show. Ele usa o retorno do efeito 3 da mesa, com a saída para o PA fechada, e "Tirar o click da mesa" devolve como era.
 

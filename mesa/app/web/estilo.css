@@ -137,3 +137,4 @@ label.btn { display: inline-flex; align-items: center; cursor: pointer; } label.
 .grande { font-size: 1.5rem; font-weight: 800; }
 .marca { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 12px; border: 1px solid var(--border-strong); border-radius: var(--radius); cursor: pointer; }
 input[type='checkbox'] { width: 18px; height: 18px; accent-color: var(--red); }
+.centro-texto { text-align: center; }
