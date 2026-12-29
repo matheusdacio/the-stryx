@@ -228,8 +228,11 @@ function telaDaGravacao(v) {
   const g = f.lista.find((x) => x.id === f.id)
   const nome = (x) => x.musica || 'Sem música escolhida'
   const nivel = (p, i) => el('div', { class: `nivel ${p >= -1 ? 'estourou' : p >= -7 ? 'forte' : p < -55 ? 'calado' : ''}` }, el('span', {}, f.nomes[i]), el('div', { class: 'barra' }, el('i', { style: `width:${Math.max(0, Math.min(100, ((p + 60) / 60) * 100))}%` })))
-  const usar = [el('li', {}, 'Faça antes a passagem de som de cada instrumento: o ganho fica gravado e depois não muda.'), el('li', {}, 'Toquem uma música inteira, como no show, e parem a gravação.'),
-    el('li', {}, 'Toque de volta: a gravação entra no lugar dos microfones. Cada um acerta o retorno no celular, e você acerta o PA.'), el('li', {}, 'Volte aos microfones e toquem de verdade, pra conferir.')]
+  const passo = (titulo, texto) => el('li', {}, el('strong', {}, `${titulo} `), texto)
+  const usar = [passo('Antes de tudo:', 'faça a passagem de som de cada instrumento. O ganho fica gravado e não dá pra mudar depois.'),
+    passo('Gravar a banda:', 'toquem uma música inteira, como no show, e clique em Parar e guardar.'),
+    passo('Ouvir a gravação:', 'larguem os instrumentos. A mesa toca o que vocês gravaram, com os microfones desligados. Cada um acerta o próprio retorno no celular, e você acerta o som das caixas.'),
+    passo('Ligar os microfones:', 'a gravação para, e a mesa volta a ouvir vocês. O que foi acertado continua valendo. Toquem de verdade pra conferir.')]
   const r = f.resumo
   const painel = {
     abrindo: () => [el('h2', {}, 'Abrindo a mesa…')],
@@ -237,13 +240,13 @@ function telaDaGravacao(v) {
     gravando: () => [el('h2', {}, 'Gravando a banda'), el('p', { class: 'conta num' }, relogio(f.t)),
       f.picos && el('div', { class: 'niveis' }, f.picos.map(nivel)),
       el('div', { class: 'linha' }, botao('Parar e guardar', () => fazer('pararGravacao'), { principal: true })), el('p', { class: 'sub' }, `Para sozinha em ${f.maximo / 60} minutos. O som da banda não muda enquanto grava.`)],
-    ligando: () => [el('h2', {}, 'Trocando os microfones pela gravação…')],
-    desligando: () => [el('h2', {}, 'Voltando aos microfones…')],
+    ligando: () => [el('h2', {}, 'Desligando os microfones e abrindo a gravação…')],
+    desligando: () => [el('h2', {}, 'Ligando os microfones…')],
     tocando: () => tocador(), pausada: () => tocador(),
     parada: () => [r && el('h2', {}, 'Gravado'),
       r?.estourou.length > 0 && el('p', { class: 'faixa' }, `Estourou: ${r.estourou.join(', ')}. Abaixe o ganho na passagem de som e grave de novo.`),
       r?.semSom.length > 0 && el('p', { class: 'faixa' }, `Quase sem som: ${r.semSom.join(', ')}. Se alguém tocou nesses canais, confira o cabo.`),
-      r && el('div', { class: 'linha' }, botao('Tocar de volta', () => fazer('tocarBanda', { id: r.id }), { principal: true, desligado: !podeTocar })),
+      r && el('div', { class: 'linha' }, botao('Ouvir a gravação', () => fazer('tocarBanda', { id: r.id }), { principal: true, desligado: !podeTocar })),
       el('h2', {}, 'Como usar'), el('ol', { class: 'passos' }, usar)],
   }[f.fase]()
   function tocador() {
@@ -251,16 +254,16 @@ function telaDaGravacao(v) {
     return [el('h2', {}, `${pausada ? 'Pausada' : 'Tocando'}: ${g ? nome(g) : ''}`), el('p', { class: 'conta num' }, `${relogio(f.t)} `, el('span', { class: 'sub' }, `de ${relogio(f.total || 0)}`)),
       el('div', { class: 'andamento' }, el('i', { style: `width:${Math.min(100, (f.t / (f.total || 1)) * 100)}%` })),
       el('div', { class: 'linha' }, botao(pausada ? 'Continuar' : 'Pausar', () => fazer('pausarBanda')), botao('‹ 10 s', ir(-10)), botao('10 s ›', ir(10)), botao('Do começo', () => fazer('pularBanda', { seg: 0 }))),
-      el('p', {}, 'Acertem volumes, retornos, compressor, equalizador e efeitos: tudo vale depois, com os microfones. Ela repete sozinha no fim.'),
-      el('p', { class: 'sub' }, 'O ganho dos canais não muda nada aqui: ele é de antes da gravação. O Playlist fica fechado enquanto ela toca.'),
-      el('div', { class: 'linha' }, botao('Voltar aos microfones', () => fazer('voltarMicrofones'), { principal: true }))]
+      el('p', {}, 'Os microfones estão desligados: o que sai da mesa é a gravação. Acertem volumes, retornos, compressor, equalizador e efeitos. Tudo continua valendo quando vocês tocarem de verdade.'),
+      el('p', { class: 'sub' }, 'Ela repete sozinha no fim. Mexer no ganho não faz efeito aqui, e o Playlist fica fechado enquanto ela toca.'),
+      el('div', { class: 'linha' }, botao('Ligar os microfones', () => fazer('voltarMicrofones'), { principal: true }))]
   }
   return [el('div', { class: 'colunas passagem' },
     el('section', { class: 'cartao' }, el('h2', {}, 'Gravações'),
       f.fase === 'gravando' ? botao('Parar e guardar', () => fazer('pararGravacao'), { principal: true }) : botao('Gravar a banda', () => fazer('gravarBanda'), { principal: true, desligado: !podeGravar }),
       f.lista.length ? el('div', { class: 'canais rolagem' }, f.lista.map((x) => el('div', { class: `gravacao ${x.id === f.id ? 'atual' : ''}` },
         el('div', {}, el('strong', {}, nome(x)), el('p', { class: 'sub num' }, `${dia(x.em)}, ${hora(x.em)} · ${relogio(x.segundos)}`)),
-        el('div', { class: 'linha' }, el('button', { class: 'btn pequeno', type: 'button', disabled: !podeTocar, 'aria-label': `Tocar ${nome(x)} de ${hora(x.em)}`, onclick: () => fazer('tocarBanda', { id: x.id }) }, 'Tocar de volta'),
+        el('div', { class: 'linha' }, el('button', { class: 'btn pequeno', type: 'button', disabled: !podeTocar, 'aria-label': `Ouvir ${nome(x)} de ${hora(x.em)}`, onclick: () => fazer('tocarBanda', { id: x.id }) }, 'Ouvir a gravação'),
           el('button', { class: 'btn pequeno', type: 'button', disabled: x.id === f.id, 'aria-label': `Apagar ${nome(x)} de ${hora(x.em)}`, onclick: () => confirm(`Apagar a gravação de "${nome(x)}"? Não dá pra desfazer.`) && fazer('apagarGravacao', { id: x.id }) }, 'Apagar')))))
         : el('p', { class: 'sub' }, 'Nenhuma ainda. Cada 5 minutos ocupam uns 700 MB.')),
     el('section', { class: 'cartao' }, ...(f.erro ? [el('p', { class: 'faixa', role: 'alert' }, f.erro)] : []), ...painel))]
@@ -357,8 +360,8 @@ function montar() {
     ...(avisos.length ? [el('div', { style: 'display:grid;gap:8px', role: 'status' }, avisos.map((a) => el('p', { class: 'faixa' }, a)))] : []),
     ...(v.emAberto ? [el('div', { class: 'faixa fala pedido' }, 'O programa fechou no meio de uma fala, medição ou gravação tocando. Um canal pode ter ficado fora do lugar, ou com o microfone desligado.',
       el('button', { class: 'btn pequeno', type: 'button', disabled: !v.pronta, onclick: () => fazer('devolver', {}, 'Devolvido.') }, 'Devolver como estava'))] : []),
-    ...(v.fita.semMicrofones && aba !== 'banda' ? [el('div', { class: 'faixa fala pedido' }, 'A gravação está tocando no lugar dos microfones.',
-      el('button', { class: 'btn pequeno', type: 'button', disabled: v.fita.fase === 'ligando' || v.fita.fase === 'desligando', onclick: () => fazer('voltarMicrofones') }, 'Voltar aos microfones'))] : []),
+    ...(v.fita.semMicrofones && aba !== 'banda' ? [el('div', { class: 'faixa fala pedido' }, 'A mesa está tocando a gravação, e os microfones estão desligados.',
+      el('button', { class: 'btn pequeno', type: 'button', disabled: v.fita.fase === 'ligando' || v.fita.fase === 'desligando', onclick: () => fazer('voltarMicrofones') }, 'Ligar os microfones'))] : []),
     ...avisoDoGanho(v),
     ...v.falando.map((f) => el('div', { class: 'faixa fala pedido' }, `${f.nome} está falando com a banda, fora do PA.`,
       el('button', { class: 'btn pequeno', type: 'button', 'aria-label': `Desligar o Falar de ${f.nome}`, onclick: () => fazer('desligarFala', { id: f.id }, `${f.nome} voltou pro PA.`) }, 'Desligar'))),

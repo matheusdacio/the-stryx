@@ -82,24 +82,24 @@ export class Fita extends EventEmitter {
     const { mesa } = this
     const g = this.achar(id)
     if (!mesa.pronta) throw new Error(mesa.motivo)
-    if (!mesa.naRede) throw new Error('Pra trocar os microfones pela gravação, a mesa precisa estar na rede.')
+    if (!mesa.naRede) throw new Error('Pra ouvir a gravação, a mesa precisa estar na rede.')
     if (mesa.falas.size) throw new Error('Espere todos desligarem o Falar.')
     const i = CANAIS.findIndex((c, n) => g.nomes[n] !== (mesa.valores.get(nomeDe(c)) || ''))
     if (i >= 0) throw new Error(`Os canais mudaram desde essa gravação: o ${i + 1} era "${g.nomes[i]}" e agora é "${mesa.valores.get(nomeDe(CANAIS[i])) || 'sem nome'}".`)
     this.desistiu = false
     this.ir({ fase: 'ligando', id, t: de, erro: null, resumo: null })
-    const por = async (pares) => { if ((await mesa.aplicar(pares)).length) throw new Error('A mesa não aceitou trocar os microfones pela gravação.') }
+    const por = async (pares) => { if ((await mesa.aplicar(pares)).length) throw new Error('A mesa não aceitou desligar os microfones pra tocar a gravação.') }
     try {
       await mesa.emprestar([...LIGA, ...PLAYLIST], async () => {
         await por(PLAYLIST.map((e) => [e, 0]))
         await por(LIGA.map((e) => [e, 1]))
         this.volumes = await this.igualar(g)
-        this.emit('feito', { texto: 'A gravação entrou no lugar dos microfones' })
+        this.emit('feito', { texto: 'Tocou a gravação, com os microfones desligados' })
         await new Promise((ok) => { this.acabar = ok; if (this.desistiu) ok(); else this.abrir(de) })
         this.ir({ fase: 'desligando' })
         await this.fio?.parar()
       })
-      if (!mesa.emAberto) this.emit('feito', { texto: 'Voltou aos microfones' })
+      if (!mesa.emAberto) this.emit('feito', { texto: 'Ligou os microfones de novo' })
     } catch (e) {
       this.erro = e.message
     } finally {

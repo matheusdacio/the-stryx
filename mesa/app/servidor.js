@@ -185,7 +185,7 @@ export async function iniciar({ porta = 4747, pasta, comandoUsb, alvos, conferir
     return n
   }
   const umDeCadaVez = () => {
-    if ([passagem, caixas, copias, fita].some((x) => x.ocupada)) throw new Error(fita.semMicrofones ? 'Volte aos microfones primeiro.' : 'Espere terminar o que está em andamento.')
+    if ([passagem, caixas, copias, fita].some((x) => x.ocupada)) throw new Error(fita.semMicrofones ? 'Ligue os microfones primeiro, na aba Gravação.' : 'Espere terminar o que está em andamento.')
     return true
   }
   const trocar = (indice, quem) => {

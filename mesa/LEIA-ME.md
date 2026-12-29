@@ -35,12 +35,12 @@ Clique no canal e peça para só ele tocar por 20 segundos. O programa mostra o 
 
 ## Gravação
 
-Grava os 16 canais separados enquanto a banda toca, e depois toca tudo de volta pela mesa, no lugar dos microfones.
+Grava os 16 canais separados enquanto a banda toca, e depois toca tudo pela mesa, com os microfones desligados.
 
 1. Faça a passagem de som de cada instrumento antes. O ganho fica gravado e não muda depois.
 2. **Gravar a banda**, toquem uma música inteira, **Parar e guardar**. Ele diz quem estourou e quem ficou sem som.
-3. **Tocar de volta.** Cada um acerta o retorno no celular, e você acerta o PA. O que mudar continua valendo.
-4. **Voltar aos microfones** antes de tocar de verdade.
+3. **Ouvir a gravação.** Ninguém toca: a mesa toca o que foi gravado, com os microfones desligados. Cada um acerta o retorno no celular, e você acerta o PA. O que mudar continua valendo.
+4. **Ligar os microfones** antes de tocar de verdade.
 
 Enquanto ela toca, o Falar e o Playlist ficam fechados. As gravações ficam em `~/Library/Application Support/Stryx Mesa/gravacoes`, em WAV de 16 canais, e abrem em programas de gravação. Cada 5 minutos ocupam uns 700 MB.
 

@@ -304,7 +304,7 @@ function desenhar() {
   sinal.classList.toggle('ok', noAr && visao.pronta)
   const outros = visao.falando || []
   const fala = outros.length ? `${outros.length > 1 ? `${outros.slice(0, -1).join(', ')} e ${outros.at(-1)} estão` : `${outros[0]} está`} falando com a banda.`
-    : visao.fita === 'tocando' ? 'A gravação está tocando no lugar dos microfones. Acerte o seu retorno com calma.' : visao.fita === 'gravando' ? 'Gravando a banda.' : null
+    : visao.fita === 'tocando' ? 'A mesa está tocando a gravação, e os microfones estão desligados. Acerte o seu retorno com calma.' : visao.fita === 'gravando' ? 'Gravando a banda.' : null
   const texto = !noAr ? 'Sem ligação com o Mac. Confira se o celular está no Wi-Fi da banda.' : recado || fala || (qual === 'retorno' && visao.motivo) || null
   faixa.hidden = !texto
   faixa.textContent = texto || ''
