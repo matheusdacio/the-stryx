@@ -23,7 +23,7 @@ No The Stryx, neste Mac e com o Stryx Mesa aberto, abra o evento e clique em **�
 - **Músicas:** quem pode trocar passa de música, e a tela de todos acompanha. De início todos podem; na aba Show do Mac você marca quem, um ou vários. Os outros só espiam. Se dois tocarem juntos, vale um só. Escolher pela lista é só para olhar; "Levar todos pra esta" leva a banda. Um pedal Bluetooth que mande seta ou Page Down no celular também serve.
 - O som da mesa só **avisa** quando parecer que a música acabou. Nunca troca sozinho.
 - **Retorno:** arraste o fader para mudar. Encostar o dedo não muda nada. O limite vale para subir; o que já estava mais alto continua como estava.
-- **Falar** liga com um toque e desliga com outro. Ligado, a voz sai do PA e abre nos retornos. Se o celular bloquear a tela ou perder o Wi-Fi, desliga sozinho em 2 segundos. No Mac também dá para desligar.
+- **Falar** liga com um toque e desliga com outro. Ligado, o seu microfone sai do PA e vai para os retornos. Vários podem falar ao mesmo tempo. Se o celular bloquear a tela ou perder o Wi-Fi, desliga sozinho em 2 segundos. No Mac também dá para desligar.
 - **Click** toca só no retorno de quem ligou, no BPM da música. Quem liga depois entra no mesmo tempo. Trocou a música, ele para e espera alguém tocar em Começar. Só para quem usa fone.
 - **Tela acesa:** um toque na página basta para o celular não apagar enquanto ela estiver aberta. Se apagar mesmo assim, ponha o Bloqueio Automático em Nunca durante o show.
 

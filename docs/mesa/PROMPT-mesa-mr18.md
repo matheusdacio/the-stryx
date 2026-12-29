@@ -159,7 +159,7 @@ Todo teste com som começa com o fone fora do ouvido.
 - **E3-8. Botão "Falar"** para cada vocalista, na tela do próprio retorno (pedido do Cristiano em 28/12). Um toque liga, outro desliga (mudado em 29/12, a pedido dele; antes era segurar):
   - fecha o fader do canal no PA e abre a voz nos retornos, no nível combinado. Os envios estão antes do fader, então os retornos continuam ouvindo. Não usar o mudo do canal: ele cala os retornos também;
   - ao desligar, devolve fader e envios exatos de antes. Se o celular cair, travar ou bloquear a tela, desliga sozinho em 2 segundos, e só religa com outro toque;
-  - uma pessoa por vez. As telas mostram quem está falando;
+  - quantos quiserem ao mesmo tempo, cada um com o próprio microfone (mudado em 29/12, a pedido dele; antes era um por vez). As telas mostram quem está falando;
   - aceita pedal Bluetooth ou USB ligado ao Mac, para quem está com as mãos ocupadas.
 
 ### Dados

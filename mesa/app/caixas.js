@@ -26,7 +26,7 @@ export class Caixas extends EventEmitter {
     if (this.ocupada) throw new Error('Espere terminar o que está em andamento.')
     if (!this.mesa.pronta) throw new Error(this.mesa.motivo)
     if (!this.mesa.naRede) throw new Error('Isso precisa da mesa na rede, pra conferir cada ajuste.')
-    if (this.mesa.fala) throw new Error('Espere quem está falando soltar o botão.')
+    if (this.mesa.falas.size) throw new Error('Espere todos desligarem o Falar.')
   }
   async tentar(fazer) {
     try { await fazer() } catch (e) { this.erro = e.message === 'Parado.' ? null : e.message }

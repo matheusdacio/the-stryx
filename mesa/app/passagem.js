@@ -32,7 +32,7 @@ export class Passagem extends EventEmitter {
     if (this.ocupada) throw new Error('Espere terminar o que está em andamento.')
     if (!this.mesa.pronta) throw new Error(this.mesa.motivo)
     if (!this.mesa.naRede) throw new Error('A passagem de som precisa da mesa na rede, pra conferir cada ajuste.')
-    if (this.mesa.fala) throw new Error('Espere quem está falando soltar o botão.')
+    if (this.mesa.falas.size) throw new Error('Espere todos desligarem o Falar.')
   }
 
   async tentar(fazer, volta = 'parada') {

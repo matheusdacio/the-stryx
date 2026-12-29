@@ -301,7 +301,8 @@ function desenhar() {
   // Pras músicas basta o Mac; a mesa só faz falta no retorno
   sinal.textContent = !noAr ? 'sem o Mac' : visao.pronta ? 'na mesa' : 'mesa parada'
   sinal.classList.toggle('ok', noAr && visao.pronta)
-  const fala = visao.fala && !visao.fala.eu ? `${visao.fala.nome} está falando com a banda.` : null
+  const outros = visao.falando || []
+  const fala = outros.length ? `${outros.length > 1 ? `${outros.slice(0, -1).join(', ')} e ${outros.at(-1)} estão` : `${outros[0]} está`} falando com a banda.` : null
   const texto = !noAr ? 'Sem ligação com o Mac. Confira se o celular está no Wi-Fi da banda.' : recado || fala || (qual === 'retorno' && visao.motivo) || null
   faixa.hidden = !texto
   faixa.textContent = texto || ''
@@ -315,7 +316,7 @@ function desenhar() {
   botaoFalar.classList.toggle('falando', Boolean(pulso))
   botaoFalar.setAttribute('aria-pressed', String(Boolean(pulso)))
   botaoFalar.textContent = pulso ? 'Fora do PA. Toque pra voltar' : 'Falar'
-  botaoFalar.disabled = !pulso && (!noAr || !visao.pronta || Boolean(fala))
+  botaoFalar.disabled = !pulso && (!noAr || !visao.pronta)
   botaoClick.hidden = !liberado
   botaoClick.setAttribute('aria-pressed', String(Boolean(c.ligado)))
   botaoClick.textContent = c.ligado ? 'Click ligado' : 'Click'

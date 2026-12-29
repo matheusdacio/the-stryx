@@ -68,7 +68,7 @@ export class Mesa extends EventEmitter {
     this.modelo = null
     this.endereco = null
     this.ouvidaEm = 0
-    this.fala = null
+    this.falas = new Map() // quem: { canal, salvo, vistaEm, nome }. Cada um com o seu microfone
     this.arquivoDaFala = join(pasta, 'fala-em-aberto.json')
     this.arquivoDoEmprestimo = join(pasta, 'regulagem-em-aberto.json')
     this.emprestados = null
@@ -80,7 +80,7 @@ export class Mesa extends EventEmitter {
     this.rede.bind(0, () => this.procurar())
 
     usb.on('mudou', (ligada) => {
-      if (ligada && this.fala) this.soltar() // o cabo voltou no meio de uma fala
+      if (ligada) this.soltar() // o cabo voltou no meio de uma fala
       this.emit('mudou')
     })
     usb.on('fader', ({ endereco, valor }) => this.avisoDaUsb(endereco, valor))
@@ -174,7 +174,7 @@ export class Mesa extends EventEmitter {
     if (!this.valores.has(endereco)) return
     const p = this.principal(endereco)
     if (this.alvos.has(p) || Date.now() - (this.escritoEm.get(p) || 0) < 400) return
-    if (this.fala?.salvo.has(p)) return
+    if (this.falaDe(p)) return
     const antes = this.valores.get(endereco)
     if (antes === v) return
     this.valores.set(endereco, v)
@@ -214,7 +214,7 @@ export class Mesa extends EventEmitter {
       const { lidos, falta } = await this.consultar(ESSENCIAIS)
       if (falta.size) return false
       for (const [e, v] of lidos) {
-        if (this.fala?.salvo.has(this.principal(e)) || this.alvos.has(this.principal(e))) continue
+        if (this.falaDe(this.principal(e)) || this.alvos.has(this.principal(e))) continue
         this.valores.set(e, v)
       }
       if (!this.comeco.size) this.comeco = new Map(this.valores)
@@ -261,7 +261,7 @@ export class Mesa extends EventEmitter {
       const real = lados.map((l) => lidos.get(l)).filter((x) => x !== undefined).sort((a, b) => Math.abs(b - queria) - Math.abs(a - queria))[0]
       if (real === undefined || this.conferencias.has(endereco) || this.alvos.has(endereco)) return
       if (igual(endereco, real, queria)) {
-        if (!this.fala?.salvo.has(endereco)) for (const l of lados) if (lidos.has(l)) this.valores.set(l, lidos.get(l))
+        if (!this.falaDe(endereco)) for (const l of lados) if (lidos.has(l)) this.valores.set(l, lidos.get(l))
       } else if (tentativa < 3 && this.escrever(endereco, textoDe(endereco, queria))) {
         for (const l of lados) this.valores.set(l, queria)
         this.escritoEm.set(endereco, Date.now())
@@ -281,17 +281,18 @@ export class Mesa extends EventEmitter {
     if (!this.pronta) return false
     const v = Math.max(0, Math.min(1, alvo))
     // Já está lá: não manda nada
-    const indo = this.fala?.salvo.get(endereco) ?? this.alvos.get(endereco) ?? this.valores.get(endereco)
+    const fala = this.falaDe(endereco)
+    const indo = fala?.salvo.get(endereco) ?? this.alvos.get(endereco) ?? this.valores.get(endereco)
     if (Math.abs(indo - v) < 0.0005) return true
     // Falando agora: guarda pra quando soltar, sem mexer no que está valendo
-    if (this.fala?.salvo.has(endereco)) { this.fala.salvo.set(endereco, v); this.guardarFala() }
+    if (fala) { fala.salvo.set(endereco, v); this.guardarFalas() }
     else this.alvos.set(endereco, v)
     this.emit('mudou')
     return true
   }
 
   andar() {
-    if (this.fala && Date.now() - this.fala.vistaEm > FALA_SOLTA_MS) this.soltar()
+    for (const [quem, f] of this.falas) if (Date.now() - f.vistaEm > FALA_SOLTA_MS) this.soltar(quem)
     if (!this.alvos.size) return
     if (!this.pronta) { this.alvos.clear(); return this.emit('mudou') }
     for (const [endereco, alvo] of this.alvos) {
@@ -314,12 +315,19 @@ export class Mesa extends EventEmitter {
   }
 
   // ── Falar: a voz sai do PA e abre nos retornos até desligar ───────
+  // Quantos quiserem ao mesmo tempo, cada um com o próprio microfone
+  falaDe(endereco) {
+    for (const f of this.falas.values()) if (f.salvo.has(endereco)) return f
+    return null
+  }
+
   falar(canal, quem, nivel) {
-    if (this.fala) {
-      if (this.fala.quem !== quem) return { erro: `${this.fala.nome || 'Outra pessoa'} está falando.` }
-      this.fala.vistaEm = Date.now()
+    const minha = this.falas.get(quem)
+    if (minha) {
+      minha.vistaEm = Date.now()
       return { ok: true }
     }
+    if ([...this.falas.values()].some((f) => f.canal === canal)) return { erro: 'Esse microfone já está no Falar, em outro celular.' }
     if (!this.pronta) return { erro: this.motivo }
     const fader = faderDoCanal(canal)
     if (!FONTES.some((f) => f.id === canal && canal.startsWith('ch'))) return { erro: 'Esse canal não é de voz.' }
@@ -331,8 +339,8 @@ export class Mesa extends EventEmitter {
       salvo.set(e, this.alvos.get(e) ?? this.valores.get(e))
     }
     for (const e of salvo.keys()) this.alvos.delete(e)
-    this.fala = { canal, quem, salvo, vistaEm: Date.now(), nome: this.valores.get(`/ch/${canal.slice(2)}/config/name`) }
-    this.guardarFala()
+    this.falas.set(quem, { canal, salvo, vistaEm: Date.now(), nome: this.valores.get(`/ch/${canal.slice(2)}/config/name`) })
+    this.guardarFalas()
     this.gravar(fader, 0) // primeiro sai do PA, depois abre nos retornos
     for (const r of RETORNOS) {
       const e = envio(canal, r)
@@ -342,26 +350,29 @@ export class Mesa extends EventEmitter {
     return { ok: true }
   }
 
-  guardarFala() {
-    writeFileSync(this.arquivoDaFala, JSON.stringify({ canal: this.fala.canal, salvo: [...this.fala.salvo] }))
+  guardarFalas() {
+    if (!this.falas.size) return rmSync(this.arquivoDaFala, { force: true })
+    writeFileSync(this.arquivoDaFala, JSON.stringify({ salvo: [...this.falas.values()].flatMap((f) => [...f.salvo]) }))
   }
 
+  // Sem dizer quem, desliga todos
   soltar(quem) {
-    if (!this.fala || (quem && this.fala.quem !== quem)) return false
     if (!this.usb.ligada) return false // devolve quando o cabo voltar
-    const { salvo, canal } = this.fala
-    this.fala = null
-    const fader = faderDoCanal(canal)
-    for (const [e, v] of salvo) if (e !== fader && this.valores.get(e) !== v) this.gravar(e, v)
-    this.gravar(fader, salvo.get(fader))
-    rmSync(this.arquivoDaFala, { force: true })
-    this.emit('mudou')
-    return true
+    const saindo = quem ? [quem].filter((q) => this.falas.has(q)) : [...this.falas.keys()]
+    for (const q of saindo) {
+      const { salvo, canal } = this.falas.get(q)
+      this.falas.delete(q)
+      const fader = faderDoCanal(canal)
+      for (const [e, v] of salvo) if (e !== fader && this.valores.get(e) !== v) this.gravar(e, v)
+      this.gravar(fader, salvo.get(fader))
+    }
+    if (saindo.length) { this.guardarFalas(); this.emit('mudou') }
+    return saindo.length > 0
   }
 
   // O programa caiu no meio de uma fala ou medição: o técnico decide devolver
   get emAberto() {
-    return (!this.fala && existsSync(this.arquivoDaFala)) || (!this.emprestados && existsSync(this.arquivoDoEmprestimo))
+    return (!this.falas.size && existsSync(this.arquivoDaFala)) || (!this.emprestados && existsSync(this.arquivoDoEmprestimo))
   }
   devolverEmAberto() {
     if (!this.emAberto || !this.pronta) return false

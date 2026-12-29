@@ -134,10 +134,26 @@ test('Falar tira do PA, abre nos retornos e devolve tudo igual', async () => {
   const antes = new Map(sim.estado)
   assert.equal((await api('falar', { ligado: true })).codigo, 200) // Ana, canal 13
   await ate(() => sim.estado.get('/ch/13/mix/fader') === 0 && perto(sim.estado.get('/ch/13/mix/06/level'), 0.5), 2000, 'abrir a fala')
-  assert.equal((await api('falar', { ligado: true }, T2)).codigo, 409, 'um por vez')
   await api('falar', { ligado: false })
   await ate(() => [...antes].every(([e, v]) => perto(sim.estado.get(e), v)), 2000, 'devolver')
   assert.equal(existsSync(join(pasta, 'fala-em-aberto.json')), false)
+})
+test('Falar: vários ao mesmo tempo, cada um devolve só o seu', async () => {
+  const antes = new Map(sim.estado), T4 = 'd'.repeat(32)
+  await api('pedir', { retorno: 3 }, T4); await api('mac/liberar', { id: T4, sim: true })
+  await api('falar', { ligado: true }) // Ana, canal 13
+  assert.equal((await api('falar', { ligado: true }, T2)).codigo, 200) // Caio, canal 15
+  assert.equal((await api('falar', { ligado: true }, T4)).codigo, 409, 'o mesmo microfone em dois celulares')
+  await ate(() => sim.estado.get('/ch/13/mix/fader') === 0 && sim.estado.get('/ch/15/mix/fader') === 0, 1500)
+  assert.ok(perto(sim.estado.get('/ch/15/mix/03/level'), 0.5) && perto(sim.estado.get('/ch/13/mix/05/level'), 0.5), 'um ouve o outro')
+  assert.equal(JSON.parse(readFileSync(join(pasta, 'fala-em-aberto.json'), 'utf8')).salvo.length, 14)
+  await api('falar', { ligado: false })
+  await ate(() => perto(sim.estado.get('/ch/13/mix/fader'), antes.get('/ch/13/mix/fader')), 1500)
+  assert.equal(sim.estado.get('/ch/15/mix/fader'), 0, 'o outro continua falando')
+  for (let i = 0; i < 5; i++) { await api('falar', { ligado: true, seguir: true }, T2); await espera(500) }
+  assert.equal(app.mesa.falas.size, 1); await api('mac/desligarFala', { id: T2 })
+  await ate(() => [...antes].every(([e, v]) => perto(sim.estado.get(e), v)), 2000, 'devolver os dois')
+  assert.equal(existsSync(join(pasta, 'fala-em-aberto.json')), false); await api('sair', {}, T4)
 })
 test('celular caiu falando: solta sozinho', async () => {
   const f = sim.estado.get('/ch/13/mix/fader')
