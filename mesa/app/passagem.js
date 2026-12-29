@@ -2,7 +2,7 @@
 // corte e compressor, deixa ouvir antes e depois, e só aplica com um clique.
 // O volume de ninguém muda: mexeu no ganho, compensa no fader e nos envios
 import { EventEmitter } from 'node:events'
-import { TIPOS, ganhoCerto, medir, percentil, tipoPeloNome, trechoForte } from './analise.js'
+import { BOM, TIPOS, ganhoCerto, medir, percentil, tipoPeloNome, trechoForte } from './analise.js'
 import { FONTES, elo, paraDb, paraNivel } from './protocolo.js'
 import { RAZOES, bruto, real } from './regulagem.js'
 
@@ -13,9 +13,9 @@ const virgula = (x) => String(x).replace('.', ',')
 const VARIAVEIS = ['dyn/on', 'dyn/thr', 'dyn/ratio', 'dyn/attack', 'dyn/release', 'dyn/mgain', 'preamp/hpon', 'preamp/hpf']
 
 export class Passagem extends EventEmitter {
-  constructor({ mesa, som, trechoSeg = 6, assentarMs = 250 }) {
+  constructor({ mesa, som, trechoSeg = 6, assentarMs = 250, avisosDe = () => [] }) {
     super()
-    Object.assign(this, { mesa, som, trechoSeg, assentarMs })
+    Object.assign(this, { mesa, som, trechoSeg, assentarMs, avisosDe })
     this.tipos = {} // canal: tipo escolhido na mão
     this.feitos = {}
     this.zerar()
@@ -63,7 +63,7 @@ export class Passagem extends EventEmitter {
     const antes = await mesa.conhecer(['gain', ...VARIAVEIS, 'gate/on', 'gate/thr', 'mix/on', 'mix/fader', 'preamp/rtntrim'].map(E).concat(envios))
     const R = (c) => real(E(c), antes.get(E(c)))
     const medida = medir(som)
-    const itens = []
+    const itens = [], avisos = this.avisosDe(canal)
 
     // Ganho. Se mudar, tudo que vem depois compensa: os volumes ficam iguais
     const g = ganhoCerto(R('gain'), medida)
@@ -71,7 +71,10 @@ export class Passagem extends EventEmitter {
     if (delta) {
       const compensa = [E('mix/fader'), ...envios].filter((e) => antes.get(e) > 0)
         .map((e) => [e, paraNivel(Math.min(10, paraDb(antes.get(e)) - delta))])
-      const semEspaco = [E('mix/fader'), ...envios].some((e) => antes.get(e) > 0 && paraDb(antes.get(e)) - delta > 10)
+      const passa = [E('mix/fader'), ...envios].map((e, i) => [i, antes.get(e) > 0 ? paraDb(antes.get(e)) - delta - 10 : 0]).filter(([, x]) => x > 0.3)
+      const semEspaco = passa.length > 0
+      const onde = (i) => (i === 0 ? 'no PA' : i <= 6 ? `no retorno de ${mesa.valores.get(`/bus/${i}/config/name`) || i}` : `no efeito ${i - 6}`)
+      if (semEspaco) avisos.push(`Se aplicar o ganho, estes faders batem no máximo e ${this.nome(canal)} fica mais baixo: ${passa.map(([i, x]) => `${onde(i)} (-${virgula(meio(x))} dB)`).join(', ')}. Se ele já estava alto demais, abaixe esses faders primeiro e grave de novo.`)
       itens.push({
         id: 'ganho', nome: 'Ganho', antes: `${virgula(meio(R('gain')))} dB`, depois: `${virgula(g.ganho)} dB`,
         porque: `${g.porque} O volume no PA e nos retornos é compensado${semEspaco ? ', menos onde o fader já está no máximo' : ' e fica igual'}.`,
@@ -81,9 +84,9 @@ export class Passagem extends EventEmitter {
     }
     this.base = { canal, antes, delta, som: trechoForte(som, this.trechoSeg), trim: antes.get(E('preamp/rtntrim')) * 36 - 18, novo: {} }
     if (g.repetir) {
-      return this.ir({ fase: 'proposta', medida, proposta: { itens, repetir: true, avisos: [] } })
+      return this.ir({ fase: 'proposta', medida, proposta: { itens, repetir: true, avisos } })
     }
-    const avisos = medida.tocando < 0.4 ? ['Teve pouco som na gravação. Se der, grave de novo tocando o tempo todo.'] : []
+    if (medida.tocando < 0.4) avisos.push('Teve pouco som na gravação. Se der, grave de novo tocando o tempo todo.')
 
     // Corte de graves
     const ligado = antes.get(E('preamp/hpon')), hpf = R('preamp/hpf')
@@ -217,6 +220,7 @@ export class Passagem extends EventEmitter {
         antes: pares.map(([e]) => [e, antes.get(e)]),
       }
       this.ir({ fase: 'pronta' })
+      this.emit('feito', { canal, ganho: temGanho, texto: `Passagem de som em ${this.nome(canal)}. ${this.feitos[canal].itens.join('; ')}` })
     }, 'proposta')
   }
 
@@ -229,7 +233,7 @@ export class Passagem extends EventEmitter {
       if ((await this.mesa.aplicar(f.antes)).length) throw new Error('A mesa não aceitou tudo. Tente de novo.')
       delete this.feitos[canal]
       this.zerar()
-      this.emit('mudou')
+      this.emit('feito', { canal, texto: `Passagem de som desfeita em ${f.nome}` })
     })
   }
 
@@ -238,7 +242,7 @@ export class Passagem extends EventEmitter {
   visao() {
     return {
       fase: this.fase, canal: this.canal, nome: this.canal && this.nome(this.canal), segundos: SEGUNDOS, desde: this.desde, erro: this.erro, tocando: this.tocando,
-      pico: this.medida && Math.round(this.medida.forte), avisos: this.proposta?.avisos || [], repetir: Boolean(this.proposta?.repetir),
+      pico: this.medida && Math.round(this.medida.forte), bom: [Math.ceil(BOM[0]), Math.floor(BOM[1])], avisos: this.proposta?.avisos || [], repetir: Boolean(this.proposta?.repetir),
       itens: this.proposta?.itens.map(({ id, nome, antes, depois, porque, detalhe }) => ({ id, nome, antes, depois, porque, detalhe })) || [],
       tipos: Object.entries(TIPOS).map(([id, t]) => [id, t.nome]),
       // Em par, o segundo canal acompanha o primeiro

@@ -42,7 +42,7 @@ before(async () => {
   pasta = mkdtempSync(join(tmpdir(), 'stryx-'))
   app = await iniciar({
     porta: 0, pasta, conferirMs: 120, calma: { porVez: 24, pausaMs: 0 }, som, click: clickFalso(doClick),
-    tempos: { trechoSeg: 0.3, assentarMs: 20, ruidoSeg: 4, show: { comecouMs: 60, tocouMs: 300, parouMs: 200, respiroMs: 100, juntoMs: 300 } }, alvos: [{ host: '127.0.0.1', porta: sim.porta }],
+    tempos: { juntarMs: 150, trechoSeg: 0.3, assentarMs: 20, ruidoSeg: 4, show: { comecouMs: 60, tocouMs: 300, parouMs: 200, respiroMs: 100, juntoMs: 300 } }, alvos: [{ host: '127.0.0.1', porta: sim.porta }],
     comandoUsb: [process.execPath, fileURLToPath(new URL('./ponte-falsa.js', import.meta.url)), String(usb.address().port)],
   })
   base = `http://localhost:${app.porta}`
@@ -246,6 +246,8 @@ test('guarda cópia da mesa a cada leitura', async () => {
   assert.ok(Object.keys(c.valores).length > 300)
 })
 
+const porFora = (e, v) => { sim.estado.set(e, v); sim.s.send(p.montar(e, v), app.mesa.rede.address().port, '127.0.0.1') }
+
 // ── Passagem de som e caixas ────────────────────────────────────────
 const parada = (x) => ate(() => !x.ocupada, 12000, 'terminar')
 const iguais = (a, b, menos = []) => [...a].filter(([e, v]) => !perto(b.get(e), v, 0.004) && !menos.includes(e)).map(([e, v]) => [e, v, b.get(e)])
@@ -284,6 +286,14 @@ test('passagem: aplicar muda o ganho sem mudar o volume de ninguém', async () =
   assert.deepEqual(outros, [], 'outros canais ficam como estavam')
   await api('mac/desfazerCanal', { canal: 8 }); await parada(app.passagem)
   assert.deepEqual(iguais(antes, sim.estado), [], 'desfazer volta tudo')
+})
+test('passagem: avisa antes de aplicar quando um fader vai bater no máximo', async () => {
+  const e = '/ch/08/mix/05/level', antes = sim.estado.get(e), nivel = som.nivel[8]
+  porFora(e, 0.95); som.nivel[8] = 3 // +8 dB no retorno do Caio, e o som chegando forte demais
+  await espera(100); await api('mac/gravarCanal', { canal: 8 }); await parada(app.passagem)
+  const v = app.passagem.visao()
+  assert.match(v.avisos.join(), /batem no máximo.*no retorno de Caio \(-\d/, v.erro); assert.deepEqual(v.bom, [-14, -8])
+  som.nivel[8] = nivel; porFora(e, antes); app.passagem.zerar(); await espera(300)
 })
 test('passagem: canal sem som avisa e não muda nada', async () => {
   const antes = new Map(sim.estado); som.nivel[2] = null

@@ -104,6 +104,7 @@ export class Caixas extends EventEmitter {
       throw new Error('A mesa não aceitou o EQ, então devolvi como estava.')
     }
     this.feitos.push({ nome, antes })
+    this.emit('feito', { texto: nome })
   }
 
   async aplicarCortes() {
@@ -146,6 +147,7 @@ export class Caixas extends EventEmitter {
       if ((await this.mesa.aplicar(f.antes)).length) throw new Error('A mesa não aceitou tudo. Tente de novo.')
       this.feitos.pop()
       this.ir({ aviso: `Desfeito: ${f.nome}` })
+      this.emit('feito', { texto: `Desfeito: ${f.nome}` })
     })
   }
 

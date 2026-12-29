@@ -103,7 +103,7 @@ export function tipoPeloNome(nome) {
 }
 
 export const PICO_CERTO = -11
-const BOM = [-14.5, -7.5]
+export const BOM = [-14.5, -7.5]
 export function ganhoCerto(ganho, m) {
   if (m.estourou) return { ganho: Math.max(-12, ganho - 12), repetir: true, porque: 'Estourou. Baixei bastante: grave de novo pra acertar.' }
   if (m.forte >= BOM[0] && m.forte <= BOM[1]) return { ganho, porque: `Pico em ${m.forte.toFixed(0)} dB: está bom, com folga.` }

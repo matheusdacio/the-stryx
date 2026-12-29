@@ -49,6 +49,11 @@ button:disabled { opacity: 0.4; cursor: default; }
 .fader .pista { position: relative; touch-action: pan-y; user-select: none; -webkit-user-select: none; cursor: ew-resize; outline-offset: -3px; }
 .fader .cheio { position: absolute; inset: 0 auto 0 0; background: var(--cor); opacity: 0.32; border-right: 3px solid var(--cor); }
 .fader .teto { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--border-strong); }
+.fader .zero { background: linear-gradient(var(--text) 0 9px, transparent 9px calc(100% - 9px), var(--text) calc(100% - 9px)); }
+.fader .zero { position: absolute; top: 0; bottom: 0; left: calc(75% - 1px); width: 2px; opacity: 0.55; pointer-events: none; }
+.espalhada { display: flex; justify-content: space-between; align-items: center; }
+.marca-zero { display: inline-flex; align-items: center; gap: 6px; text-transform: none; letter-spacing: 0; font-weight: 600; }
+.marca-zero::before { content: ''; width: 2px; height: 14px; background: var(--text); opacity: 0.55; }
 .fader .texto { position: relative; display: flex; justify-content: space-between; align-items: center; gap: 8px; height: 100%; padding: 0 12px; pointer-events: none; font-weight: 600; }
 .fader .db { font-variant-numeric: tabular-nums; font-weight: 500; font-size: 0.92rem; color: var(--text-muted); white-space: nowrap; }
 .fader.arrastando .db { color: var(--text); }
@@ -112,7 +117,7 @@ th, td { padding: 8px 10px 8px 0; border-bottom: 1px solid var(--border); vertic
 tr:last-child td { border-bottom: 0; }
 .num { font-variant-numeric: tabular-nums; white-space: nowrap; }
 select, input[type='number'] { background: var(--surface2); border: 1px solid var(--border-strong); border-radius: 6px; padding: 7px 9px; }
-.abas { display: flex; gap: 6px; }
+.abas { display: flex; gap: 6px; flex-wrap: wrap; }
 .abas .btn[aria-selected='true'] { border-color: var(--red); }
 @media (max-width: 760px) { .colunas { grid-template-columns: 1fr; } .mac { padding: 14px; } .rolar { overflow-x: auto; } }
 
@@ -120,7 +125,7 @@ select, input[type='number'] { background: var(--surface2); border: 1px solid va
 .colunas.passagem { grid-template-columns: 330px 1fr; }
 .canais { display: grid; gap: 6px; }
 .canal { display: grid; grid-template-columns: 1fr 130px; gap: 8px; align-items: center; }
-.canal .btn { text-align: left; }
+.canal .btn { text-align: left; } .canal.copia { grid-template-columns: 1fr; }
 .canal.atual .btn { border-color: var(--red); }
 .conta { font-size: 3rem; font-weight: 800; }
 .item { display: grid; grid-template-columns: 22px 1fr; gap: 10px; align-items: start; padding: 12px; border: 1px solid var(--border); border-radius: var(--radius); cursor: pointer; }
@@ -131,6 +136,18 @@ select, input[type='number'] { background: var(--surface2); border: 1px solid va
 .grafico .grade { stroke: var(--border); } .grafico .zero { stroke: var(--border-strong); }
 .grafico .normal { fill: #4b5563; } .grafico .sobra { fill: var(--yellow); }
 @media (max-width: 760px) { .colunas.passagem { grid-template-columns: 1fr; } }
+
+/* ── Cópias e histórico ── */
+.grupo summary { display: flex; align-items: center; gap: 10px; cursor: pointer; min-height: 32px; list-style: none; }
+.grupo summary::-webkit-details-marker { display: none; }
+.grupo summary::after { content: 'ver'; margin-left: auto; font-size: 0.85rem; color: var(--text-muted); text-decoration: underline; }
+.grupo[open] summary::after { content: 'esconder'; }
+.grupo { padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius); }
+.grupo ul { margin: 8px 0 0; }
+.historico { list-style: none; padding: 0; display: grid; }
+.historico li { display: grid; grid-template-columns: 92px 1fr; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--border); }
+.historico li:last-child { border-bottom: 0; }
+.rolagem { max-height: 520px; overflow-y: auto; }
 
 .escondido { position: absolute; width: 1px; height: 1px; opacity: 0; }
 label.btn { display: inline-flex; align-items: center; cursor: pointer; } label.btn:focus-within { outline: 2px solid var(--accent); }

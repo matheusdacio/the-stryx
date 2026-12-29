@@ -136,6 +136,7 @@ export const ESSENCIAIS = [
   ]),
   ...RETORNOS.flatMap((r) => [`/bus/${r}/config/name`, `/bus/${r}/config/color`, volume(r), `/bus/${r}/mix/on`]),
   ...PARES.map(elo),
+  ...Array.from({ length: 16 }, (_, i) => `/headamp/${dois(i + 1)}/gain`), // pra perceber se mudar por fora
   ...['mix/lr', 'preamp/rtnsw', 'config/rtnsrc', 'mix/on', 'mix/fader'].map((c) => `/rtn/3/${c}`), ...RETORNOS.map(envioDoClick),
 ]
 
@@ -152,7 +153,7 @@ const DO_CANAL = [
   ...NUM(7, 10).flatMap((b) => [`mix/${dois(b)}/level`, `mix/${dois(b)}/tap`]),
   'mix/01/pan', 'mix/03/pan', 'mix/05/pan',
 ]
-export const COMPLETO = [
+export const COMPLETO = [...new Set([
   ...ESSENCIAIS,
   ...NUM(1, 16).flatMap((c) => [
     ...DO_CANAL.map((x) => `/ch/${dois(c)}/${x}`), `/headamp/${dois(c)}/gain`, `/headamp/${dois(c)}/phantom`,
@@ -160,4 +161,4 @@ export const COMPLETO = [
   ...NUM(1, 4).flatMap((n) => [`/dca/${n}/on`, `/dca/${n}/fader`, `/dca/${n}/config/name`]),
   ...['/lr', ...RETORNOS.map((r) => `/bus/${r}`)].flatMap((p) => ['eq/on', 'eq/mode', ...EQ(6), ...DYN].map((x) => `${p}/${x}`)),
   '/lr/mix/on', '/lr/mix/fader', '/lr/mix/pan',
-]
+])]

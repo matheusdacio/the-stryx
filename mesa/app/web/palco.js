@@ -36,9 +36,10 @@ function criarFader(fonte, acao = 'ajuste') {
   let v = 0, max = 1, travadoAte = 0, arrasto = null, indo = false, proximo = null
   const cheio = el('span', { class: 'cheio' })
   const teto = el('span', { class: 'teto' })
+  const zero = el('span', { class: 'zero', 'aria-hidden': 'true' })
   const nome = el('span')
   const db = el('span', { class: 'db' })
-  const pista = el('div', { class: 'pista', role: 'slider', tabindex: '0', 'aria-valuemin': '-90' }, cheio, teto, el('div', { class: 'texto' }, nome, db))
+  const pista = el('div', { class: 'pista', role: 'slider', tabindex: '0', 'aria-valuemin': '-90' }, cheio, teto, zero, el('div', { class: 'texto' }, nome, db))
   const caixa = el('div', { class: 'fader' },
     el('button', { type: 'button', onclick: () => passo(-1) }, '−'), pista, el('button', { type: 'button', onclick: () => passo(1) }, '+'))
   const [menos, , mais] = caixa.children
@@ -339,7 +340,7 @@ function desenhar() {
     faders.get('volume').caixa.classList.add('volume')
     if (c.ligado) faders.set('click', criarFader('click', 'volumeDoClick'))
     for (const f of fontes) faders.set(f.id, criarFader(f.id))
-    faderes.replaceChildren(faders.get('volume').caixa, ...(c.ligado ? [faders.get('click').caixa] : []), el('p', { class: 'familia' }, 'O que eu ouço'), ...fontes.map((f) => faders.get(f.id).caixa))
+    faderes.replaceChildren(faders.get('volume').caixa, ...(c.ligado ? [faders.get('click').caixa] : []), el('p', { class: 'familia espalhada' }, 'O que eu ouço', el('span', { class: 'marca-zero' }, '0 dB')), ...fontes.map((f) => faders.get(f.id).caixa))
   }
   faders.get('volume').atualizar({ ...visao.volume, nome: 'Volume geral', cor: 'var(--red)' })
   if (c.ligado) faders.get('click').atualizar({ v: c.v, max: c.max, nome: 'Click', cor: 'var(--yellow)' })

@@ -30,7 +30,7 @@ const VEZ_DE_QUEM_MEXE_MS = 600
 const ESPERAS = [1, 1, 2, 4, 8]
 const ANTES_DO_FADER = 3 // ponto do envio: até 3 vem antes do fader
 
-const igual = (endereco, a, b) => a === b || Math.abs(a - b) <= (inteiro(endereco) ? 0 : 0.007)
+export const igual = (endereco, a, b) => a === b || Math.abs(a - b) <= (inteiro(endereco) ? 0 : 0.007)
 
 export function proximoPasso(atual, alvo, ms = PASSO_MS) {
   if (alvo <= atual) return alvo
@@ -66,6 +66,7 @@ export class Mesa extends EventEmitter {
     this.calma = calma
     this.ultimaEscrita = 0
     this.vezDaCopia = 0
+    this.copiando = 0
     this.valores = new Map()
     this.comeco = new Map() // como a mesa estava na primeira leitura da sessão
     this.mudados = new Set() // o que este programa já mudou
@@ -189,6 +190,7 @@ export class Mesa extends EventEmitter {
     const antes = this.valores.get(endereco)
     if (antes === v) return
     this.valores.set(endereco, v)
+    if (!igual(endereco, antes, v)) this.emit('porFora', { endereco: p, antes, v })
     this.emit('mudou')
   }
 
@@ -245,12 +247,14 @@ export class Mesa extends EventEmitter {
 
   async guardarCopia() {
     const vez = ++this.vezDaCopia
-    const { lidos, falta } = await this.consultar(COMPLETO, 12, true, () => vez === this.vezDaCopia)
+    this.copiando++
+    const { lidos, falta } = await this.consultar(COMPLETO, 12, true, () => vez === this.vezDaCopia).finally(() => { this.copiando--; this.emit('mudou') })
     if (!lidos.size || !this.endereco || vez !== this.vezDaCopia) return
     const nome = new Date().toLocaleString('sv-SE').replace(' ', '-').replaceAll(':', '')
     writeFileSync(join(this.pasta, 'leituras', `mesa-${nome}.json`),
       JSON.stringify({ mesa: this.modelo, semResposta: [...falta], valores: Object.fromEntries(lidos) }, null, 1))
     this.copia = lidos
+    this.emit('copia')
   }
 
   // ── USB: gravar ───────────────────────────────────────────────────
@@ -411,8 +415,8 @@ export class Mesa extends EventEmitter {
 
   // ── Parte técnica: só a tela do Mac chega aqui ────────────────────
   // Lê ajustes que não estão na leitura do dia a dia, antes de mexer neles
-  async conhecer(enderecos) {
-    const { lidos, falta } = await this.consultar(this.comPares(enderecos))
+  async conhecer(enderecos, calma = false) {
+    const { lidos, falta } = await this.consultar(this.comPares(enderecos), 25, calma)
     if (falta.size) throw new Error('A mesa não respondeu tudo pela rede. Tente de novo.')
     for (const [e, v] of lidos) {
       this.valores.set(e, v)

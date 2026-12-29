@@ -1,7 +1,7 @@
 // Stryx Mesa: programa local que liga os celulares da banda à MR-18.
 // Só módulos do Node. Celulares entram pela rede do roteador; a tela do Mac
 // só abre no próprio Mac
-import { execFileSync, spawn } from 'node:child_process'
+import { execFile, execFileSync, spawn } from 'node:child_process'
 import { createServer } from 'node:http'
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import { homedir, hostname, networkInterfaces } from 'node:os'
@@ -12,12 +12,16 @@ import { TIPOS as INSTRUMENTOS } from './analise.js'
 import { Banda } from './banda.js'
 import { Caixas } from './caixas.js'
 import { Click } from './click.js'
+import { Copias } from './copias.js'
+import { Historico } from './historico.js'
 import { Mesa } from './mesa.js'
+import { nomeador } from './nomes.js'
 import { Passagem } from './passagem.js'
-import { RETORNOS, envioDoClick, paraNivel } from './protocolo.js'
+import { FONTES, RETORNOS, envio, envioDoClick, paraDb, paraNivel, volume } from './protocolo.js'
 import { Show } from './show.js'
 import { Som, abrirClick } from './som.js'
 import { Usb } from './usb.js'
+import { Vigia } from './vigia.js'
 
 const AQUI = fileURLToPath(new URL('.', import.meta.url))
 const TIPOS = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.svg': 'image/svg+xml' }
@@ -47,11 +51,18 @@ const meuIp = () => {
   return (privado.find(({ nome }) => nome.startsWith('en')) || privado[0] || ips[0])?.ip || null
 }
 
-export async function iniciar({ porta = 4747, pasta, comandoUsb, alvos, conferirMs, calma, desenharQr, som, tempos, click: abrirOClick }) {
+export async function iniciar({ porta = 4747, pasta, comandoUsb, alvos, conferirMs, calma, desenharQr, som, tempos, click: abrirOClick, outroAberto }) {
   mkdirSync(pasta, { recursive: true })
   const mesa = new Mesa({ usb: new Usb(comandoUsb), pasta, alvos, conferirMs, calma })
   const banda = new Banda(pasta, mesa)
-  const passagem = new Passagem({ mesa, som, ...tempos })
+  const descrever = nomeador(banda)
+  const historico = new Historico({ pasta, juntarMs: tempos?.juntarMs })
+  const vigia = new Vigia({ mesa, historico, descrever, outroAberto, aCadaMs: tempos?.olharMs })
+  const copias = new Copias({ mesa, banda, pasta, descrever })
+  const passagem = new Passagem({ mesa, som, ...tempos, avisosDe: (canal) => {
+    const x = vigia.subiu(canal)
+    return x ? [`O ganho deste canal ${x > 0 ? 'subiu' : 'desceu'} fora do Stryx Mesa. Se aplicar agora, o volume continua ${x > 0 ? 'alto' : 'baixo'} como está. Resolva primeiro o aviso do topo e grave de novo.`] : []
+  } })
   const caixas = new Caixas({ mesa, som, ...tempos })
   const show = new Show({ pasta, mesa, tempos: tempos?.show })
   const click = new Click({ mesa, pasta, abrir: abrirOClick })
@@ -83,7 +94,7 @@ export async function iniciar({ porta = 4747, pasta, comandoUsb, alvos, conferir
     return v.ligado ? { ...v, v: mesa.alvos.get(e) ?? mesa.valores.get(e) ?? 0, max: Math.max(banda.teto(a.retorno), 0.75) } : v
   }
   const visao = (o) => (o.mac
-    ? { ...banda.visaoDoMac(conectados()), qr: endereco(), recados: recados.slice(-5), passagem: passagem.visao(), caixas: caixas.visao(), show: { ...showPara(null), limiar: show.dados.limiar, avisar: show.dados.avisar, nivel: Math.round(show.nivel ?? -90) }, click: { ...click.visao(null), ouvindo: [...new Set(click.ligados.values())].map((r) => banda.nomeDoRetorno(r)) } }
+    ? { ...banda.visaoDoMac(conectados()), qr: endereco(), recados: recados.slice(-5), passagem: passagem.visao(), caixas: caixas.visao(), copias: copias.visao(), vigia: vigia.visao(), historico: historico.versao, show: { ...showPara(null), limiar: show.dados.limiar, avisar: show.dados.avisar, nivel: Math.round(show.nivel ?? -90) }, click: { ...click.visao(null), ouvindo: [...new Set(click.ligados.values())].map((r) => banda.nomeDoRetorno(r)) } }
     : { programa: PROGRAMA, ...banda.visaoDoCelular(o.token), show: showPara(o.token), click: clickPara(o.token) })
   let espera = null
   const avisar = () => {
@@ -96,19 +107,35 @@ export async function iniciar({ porta = 4747, pasta, comandoUsb, alvos, conferir
   passagem.on('mudou', avisar)
   show.on('mudou', avisar)
   click.on('mudou', avisar)
-  caixas.on('mudou', avisar)
+  for (const x of [caixas, copias, vigia, historico]) x.on('mudou', avisar)
+  passagem.on('feito', ({ canal, texto, ganho }) => { historico.registrar('Mac', texto); if (ganho) vigia.esquecer([canal]) })
+  caixas.on('feito', ({ texto }) => historico.registrar('Mac', texto))
+  copias.on('feito', ({ texto, canais }) => {
+    historico.registrar('Mac', texto)
+    vigia.esquecer(canais)
+    for (const c of canais) delete passagem.feitos[c] // o "Desfazer" de lá já não vale
+    passagem.zerar() // nem a proposta, medida com os valores de antes
+  })
   mesa.on('aviso', (t) => { recados.push(t); avisar() })
   const pulso = setInterval(avisar, 4000)
 
   const doMac = (req) => ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress)
     && /^(localhost|127\.0\.0\.1)(:\d+)?$/.test(req.headers.host || '')
 
+  const nivelDe = (e) => mesa.falaDe(e)?.salvo.get(e) ?? mesa.alvos.get(e) ?? mesa.valores.get(e) ?? 0
+
   // Ações do celular. Devolvem { ok } ou { erro }
   const celular = {
     pedir: (token, { retorno }) => (RETORNOS.includes(retorno) && banda.pedir(token, retorno)
       ? { ok: true } : { erro: 'Não consegui pedir esse retorno.' }),
-    ajuste: (token, { fonte, v }, a) => (Number.isFinite(v) && banda.ajustar(a.retorno, fonte, v)
-      ? { ok: true } : { erro: mesa.motivo || 'Ajuste inválido.' }),
+    ajuste: (token, { fonte, v }, a) => {
+      const e = fonte === 'volume' ? volume(a.retorno) : FONTES.some((f) => f.id === fonte) ? mesa.principal(envio(fonte, a.retorno)) : null
+      const antes = e && nivelDe(e)
+      if (!e || !Number.isFinite(v) || !banda.ajustar(a.retorno, fonte, v)) return { erro: mesa.motivo || 'Ajuste inválido.' }
+      const d = descrever(e)
+      historico.mudou(banda.nomeDoRetorno(a.retorno), e, d.nome, d.texto(antes), d.texto(nivelDe(e)))
+      return { ok: true }
+    },
     falar: (token, { ligado, seguir }, a) => {
       if (!ligado) return { ok: mesa.soltar(token) }
       // Desligou por outro motivo (Mac, Wi-Fi ruim): não religa sem um toque
@@ -117,8 +144,17 @@ export async function iniciar({ porta = 4747, pasta, comandoUsb, alvos, conferir
       return voz ? mesa.falar(voz, token, banda.dados.nivelDaFala) : { erro: 'Você ainda não tem um canal de voz.' }
     },
     salvar: (token, _, a) => { banda.guardarRetorno(a.retorno); return { ok: true } },
-    usar: (token, _, a) => (banda.usarSalvo(a.retorno) ? { ok: true } : { erro: mesa.motivo || 'Nada salvo ainda.' }),
-    comeco: (token, _, a) => (mesa.pronta ? { ok: true, n: mesa.voltarAoComeco(a.retorno) } : { erro: mesa.motivo }),
+    usar: (token, _, a) => {
+      if (!banda.usarSalvo(a.retorno)) return { erro: mesa.motivo || 'Nada salvo ainda.' }
+      historico.registrar(banda.nomeDoRetorno(a.retorno), 'Usou o retorno salvo')
+      return { ok: true }
+    },
+    comeco: (token, _, a) => {
+      if (!mesa.pronta) return { erro: mesa.motivo }
+      const n = mesa.voltarAoComeco(a.retorno)
+      historico.registrar(banda.nomeDoRetorno(a.retorno), `Voltou o retorno ao começo do ensaio (${n} ajustes)`)
+      return { ok: true, n }
+    },
     sair: (token) => { largar(token); return { ok: true } },
     trocarMusica: (token, { indice }) => (banda.podeTrocar(token) ? trocar(indice, token) : { erro: 'Aqui você só espia. Quem troca as músicas foi escolhido no Mac.' }),
     click: (token, { ligado }, a) => {
@@ -143,8 +179,8 @@ export async function iniciar({ porta = 4747, pasta, comandoUsb, alvos, conferir
     if (!Number.isInteger(n) || n < 1 || n > 16) throw new Error('Canal inválido.')
     return n
   }
-  const umDeCadaVez = (outra) => {
-    if (outra.ocupada) throw new Error('Espere terminar o que está em andamento.')
+  const umDeCadaVez = () => {
+    if ([passagem, caixas, copias].some((x) => x.ocupada)) throw new Error('Espere terminar o que está em andamento.')
     return true
   }
   const trocar = (indice, quem) => {
@@ -176,12 +212,13 @@ export async function iniciar({ porta = 4747, pasta, comandoUsb, alvos, conferir
       show.salvar()
       return { ok: true }
     },
-    prepararClick: async () => { await click.preparar(); return { ok: true } },
-    desmontarClick: async () => { await click.desmontar(); return { ok: true } },
+    prepararClick: async () => { await click.preparar(); historico.registrar('Mac', 'Click preparado'); return { ok: true } },
+    desmontarClick: async () => { await click.desmontar(); historico.registrar('Mac', 'Click tirado da mesa'); return { ok: true } },
     pararClick: () => { click.parar(); return { ok: true } },
     configurar: ({ retorno, teto, voz, troca }) => {
       if (!RETORNOS.includes(retorno)) return { erro: 'Retorno inválido.' }
       if (voz && !/^ch(0[1-9]|1[0-6])$/.test(voz)) return { erro: 'Canal inválido.' }
+      if (Number.isFinite(teto) && teto !== banda.teto(retorno)) historico.registrar('Mac', `Limite de ${banda.nomeDoRetorno(retorno)}: ${Math.round(paraDb(teto))} dB`)
       banda.configurar(retorno, { teto: Number.isFinite(teto) ? teto : undefined, voz, troca })
       return { ok: true }
     },
@@ -192,20 +229,38 @@ export async function iniciar({ porta = 4747, pasta, comandoUsb, alvos, conferir
       return { ok: true }
     },
     ler: async () => (mesa.naRede && await mesa.ler() ? { ok: true } : { erro: 'Não achei a mesa na rede.' }),
-    comeco: () => (mesa.pronta ? { ok: true, n: mesa.voltarAoComeco() } : { erro: mesa.motivo }),
+    comeco: () => {
+      if (!mesa.pronta) return { erro: mesa.motivo }
+      const n = mesa.voltarAoComeco()
+      historico.registrar('Mac', `Voltou tudo ao começo do ensaio (${n} ajustes)`)
+      return { ok: true, n }
+    },
+    historico: () => ({ ok: true, linhas: historico.linhas.slice(-100).reverse() }),
+    copias: () => ({ ok: true, lista: copias.lista() }),
+    guardarCopia: () => {
+      if (!mesa.naRede || !mesa.pronta) return { erro: 'Pra guardar uma cópia, a mesa precisa estar na rede.' }
+      if (!mesa.copiando) mesa.guardarCopia()
+      return { ok: true }
+    },
+    largarCopia: () => { copias.largar(); return { ok: true } },
+    aceitarGanhos: ({ canais }) => { vigia.esquecer((Array.isArray(canais) ? canais : []).map(numeroDoCanal)); return { ok: true } },
     desligarFala: ({ id }) => ({ ok: mesa.soltar(id ? String(id) : undefined) }),
     devolver: () => ({ ok: mesa.devolverEmAberto() }),
     // Demoram: respondem na hora e o andamento vai pela tela
     ...Object.fromEntries(Object.entries({
-      gravarCanal: ({ canal }) => umDeCadaVez(caixas) && passagem.comecar(numeroDoCanal(canal)),
-      ouvirCanal: ({ qual }) => umDeCadaVez(caixas) && passagem.ouvir(qual === 'depois' ? 'depois' : 'antes'),
-      aplicarCanal: ({ quais }) => umDeCadaVez(caixas) && passagem.aplicar(Array.isArray(quais) ? quais : []),
-      desfazerCanal: ({ canal }) => umDeCadaVez(caixas) && passagem.desfazer(numeroDoCanal(canal)),
-      medirCaixas: ({ mic }) => umDeCadaVez(passagem) && caixas.medir(numeroDoCanal(mic)),
-      aplicarCortes: () => umDeCadaVez(passagem) && caixas.aplicarCortes(),
-      procurarApito: ({ canal }) => umDeCadaVez(passagem) && caixas.procurarApito(numeroDoCanal(canal)),
-      cortarApito: ({ saida }) => umDeCadaVez(passagem) && caixas.cortarApito([0, ...RETORNOS].includes(saida) ? saida : 0),
-      desfazerCaixas: () => umDeCadaVez(passagem) && caixas.desfazer(),
+      gravarCanal: ({ canal }) => umDeCadaVez() && passagem.comecar(numeroDoCanal(canal)),
+      ouvirCanal: ({ qual }) => umDeCadaVez() && passagem.ouvir(qual === 'depois' ? 'depois' : 'antes'),
+      aplicarCanal: ({ quais }) => umDeCadaVez() && passagem.aplicar(Array.isArray(quais) ? quais : []),
+      desfazerCanal: ({ canal }) => umDeCadaVez() && passagem.desfazer(numeroDoCanal(canal)),
+      medirCaixas: ({ mic }) => umDeCadaVez() && caixas.medir(numeroDoCanal(mic)),
+      aplicarCortes: () => umDeCadaVez() && caixas.aplicarCortes(),
+      procurarApito: ({ canal }) => umDeCadaVez() && caixas.procurarApito(numeroDoCanal(canal)),
+      cortarApito: ({ saida }) => umDeCadaVez() && caixas.cortarApito([0, ...RETORNOS].includes(saida) ? saida : 0),
+      desfazerCaixas: () => umDeCadaVez() && caixas.desfazer(),
+      devolverGanhos: ({ canais }) => umDeCadaVez() && vigia.devolver((Array.isArray(canais) ? canais : []).map(numeroDoCanal)).then(() => passagem.zerar()),
+      compararCopia: ({ nome }) => umDeCadaVez() && copias.comparar(nome),
+      devolverCopia: ({ grupos }) => umDeCadaVez() && copias.devolver(Array.isArray(grupos) ? grupos : []),
+      desfazerCopia: () => umDeCadaVez() && copias.desfazer(),
     }).map(([nome, fazer]) => [nome, async (corpo) => {
       const falhou = (async () => { await fazer(corpo) })().then(() => null, (e) => e.message)
       const erro = await Promise.race([falhou, new Promise((ok) => setTimeout(ok, 30))])
@@ -296,9 +351,11 @@ export async function iniciar({ porta = 4747, pasta, comandoUsb, alvos, conferir
     servidor.close()
     if (passagem.ocupada || caixas.ocupada) som.parar()
     click.fechar()
+    vigia.fechar()
+    historico.anotar()
     await mesa.fechar()
   }
-  return { mesa, banda, passagem, caixas, show, click, servidor, fechar, porta: servidor.address().port }
+  return { mesa, banda, passagem, caixas, copias, vigia, historico, show, click, servidor, fechar, porta: servidor.address().port }
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
@@ -307,8 +364,9 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const ponte = compilarPonte(pasta)
   const desenharQr = (t) => execFileSync(ponte, ['qr', t], { encoding: 'utf8' }).trim().split('\n')
   const porta = Number(process.env.STRYX_PORTA) || 4747
+  const outroAberto = () => new Promise((ok) => execFile('pgrep', ['-x', 'M-AIR-Edit'], (e) => ok(!e)))
   try {
-    const app = await iniciar({ porta, pasta, comandoUsb: [ponte], desenharQr, som: new Som(ponte, pasta), click: abrirClick(ponte) })
+    const app = await iniciar({ porta, pasta, comandoUsb: [ponte], desenharQr, som: new Som(ponte, pasta), click: abrirClick(ponte), outroAberto })
     const local = `http://localhost:${app.porta}/mac`
     console.log(`\nStryx Mesa ligado.\n  Tela do Mac: ${local}\n  Pra fechar: Ctrl+C nesta janela\n`)
     if (!process.env.STRYX_SEM_ABRIR) spawn('open', [local], { stdio: 'ignore' })

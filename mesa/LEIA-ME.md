@@ -37,6 +37,12 @@ Clique no canal e peça para só ele tocar por 20 segundos. O programa mostra o 
 
 Um microfone onde fica o público, a banda em silêncio e o ruído subindo aos poucos. O programa só sugere cortes. Para microfonia, clique em "Procurar o apito" enquanto ele acontece.
 
+## Cópias e histórico
+
+- **O que mudou:** quem mexeu em quê e quando, inclusive ganhos e volumes mexidos fora do Stryx Mesa.
+- **Cópias:** o programa guarda uma toda vez que encontra a mesa. Escolha uma, veja o que está diferente e devolva só o que quiser. Dá para desfazer. Ela não mexe em phantom, Main, nomes, EQ dos canais nem efeitos.
+- **Avisos no topo:** ganho mudado por fora (com botão para voltar) e M-AIR Edit aberto.
+
 ## Se algo sair errado
 
 - **Desfazer** em cada canal, **Desfazer o último** nas caixas e **Voltar ao começo do ensaio** na tela de retornos.
