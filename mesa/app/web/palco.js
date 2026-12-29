@@ -36,9 +36,10 @@ function criarFader(fonte, acao = 'ajuste') {
   let v = 0, max = 1, travadoAte = 0, arrasto = null, indo = false, proximo = null
   const cheio = el('span', { class: 'cheio' })
   const teto = el('span', { class: 'teto' })
+  const zero = el('span', { class: 'zero', 'aria-hidden': 'true' })
   const nome = el('span')
   const db = el('span', { class: 'db' })
-  const pista = el('div', { class: 'pista', role: 'slider', tabindex: '0', 'aria-valuemin': '-90' }, cheio, teto, el('div', { class: 'texto' }, nome, db))
+  const pista = el('div', { class: 'pista', role: 'slider', tabindex: '0', 'aria-valuemin': '-90' }, cheio, teto, zero, el('div', { class: 'texto' }, nome, db))
   const caixa = el('div', { class: 'fader' },
     el('button', { type: 'button', onclick: () => passo(-1) }, '−'), pista, el('button', { type: 'button', onclick: () => passo(1) }, '+'))
   const [menos, , mais] = caixa.children
@@ -290,7 +291,7 @@ function desenhar() {
     montada = 'palco'
     ordem = ''
     pintorDasMusicas.esquecer()
-    tela.replaceChildren(el('div', { class: 'topo' }, titulo, sinal), faixa, paginaDasMusicas, paginaDoRetorno, rodape)
+    tela.replaceChildren(el('div', { class: 'topo' }, titulo, sinal), avisoDaTela, faixa, paginaDasMusicas, paginaDoRetorno, rodape)
   }
   const qual = liberado ? aba : 'musicas'
   paginaDasMusicas.hidden = qual !== 'musicas'
@@ -301,12 +302,15 @@ function desenhar() {
   // Pras músicas basta o Mac; a mesa só faz falta no retorno
   sinal.textContent = !noAr ? 'sem o Mac' : visao.pronta ? 'na mesa' : 'mesa parada'
   sinal.classList.toggle('ok', noAr && visao.pronta)
-  const fala = visao.fala && !visao.fala.eu ? `${visao.fala.nome} está falando com a banda.` : null
+  const outros = visao.falando || []
+  const fala = outros.length ? `${outros.length > 1 ? `${outros.slice(0, -1).join(', ')} e ${outros.at(-1)} estão` : `${outros[0]} está`} falando com a banda.`
+    : visao.fita === 'tocando' ? 'A mesa está tocando a gravação, e os microfones estão desligados. Acerte o seu retorno com calma.' : visao.fita === 'gravando' ? 'Gravando a banda.' : null
   const texto = !noAr ? 'Sem ligação com o Mac. Confira se o celular está no Wi-Fi da banda.' : recado || fala || (qual === 'retorno' && visao.motivo) || null
   faixa.hidden = !texto
   faixa.textContent = texto || ''
   faixa.classList.toggle('fala', Boolean(fala) && texto === fala)
   usar.disabled = !visao.salvo
+  avisoDaTela.hidden = acesa()
 
   // Falar e Click ficam à mão nas duas telas
   const c = visao.click
@@ -314,7 +318,7 @@ function desenhar() {
   botaoFalar.classList.toggle('falando', Boolean(pulso))
   botaoFalar.setAttribute('aria-pressed', String(Boolean(pulso)))
   botaoFalar.textContent = pulso ? 'Fora do PA. Toque pra voltar' : 'Falar'
-  botaoFalar.disabled = !pulso && (!noAr || !visao.pronta || Boolean(fala))
+  botaoFalar.disabled = !pulso && (!noAr || !visao.pronta || visao.fita === 'tocando')
   botaoClick.hidden = !liberado
   botaoClick.setAttribute('aria-pressed', String(Boolean(c.ligado)))
   botaoClick.textContent = c.ligado ? 'Click ligado' : 'Click'
@@ -337,16 +341,19 @@ function desenhar() {
     faders.get('volume').caixa.classList.add('volume')
     if (c.ligado) faders.set('click', criarFader('click', 'volumeDoClick'))
     for (const f of fontes) faders.set(f.id, criarFader(f.id))
-    faderes.replaceChildren(faders.get('volume').caixa, ...(c.ligado ? [faders.get('click').caixa] : []), el('p', { class: 'familia' }, 'O que eu ouço'), ...fontes.map((f) => faders.get(f.id).caixa))
+    faderes.replaceChildren(faders.get('volume').caixa, ...(c.ligado ? [faders.get('click').caixa] : []), el('p', { class: 'familia espalhada' }, 'O que eu ouço', el('span', { class: 'marca-zero' }, '0 dB')), ...fontes.map((f) => faders.get(f.id).caixa))
   }
   faders.get('volume').atualizar({ ...visao.volume, nome: 'Volume geral', cor: 'var(--red)' })
   if (c.ligado) faders.get('click').atualizar({ v: c.v, max: c.max, nome: 'Click', cor: 'var(--yellow)' })
   for (const f of fontes) faders.get(f.id).atualizar({ ...f, nome: f.eu ? `Eu (${f.nome})` : f.nome, cor: cor(f.cor) })
 }
 
-manterAcesa()
+// Voltou do bloqueio ou acabou de abrir: um toque qualquer segura a tela
+const avisoDaTela = el('p', { class: 'sub centro-texto', hidden: true }, 'Toque na tela uma vez pra ela não apagar.')
+const acesa = manterAcesa(() => desenhar())
 ouvir(`/api/ouvir?aparelho=${eu}`, (v) => {
   if (visao && v.show.atual !== visao.show.atual) { if (olhando === null) verCifra = false; if (olhando === v.show.atual) olhando = null }
+  if (visao && v.programa !== visao.programa) { location.reload(); return } // o Mac atualizou
   if (v.click.agora) relogio = v.click.agora - Date.now()
   visao = v
   noAr = true

@@ -41,8 +41,8 @@ before(async () => {
   som = new SomFalso(sim)
   pasta = mkdtempSync(join(tmpdir(), 'stryx-'))
   app = await iniciar({
-    porta: 0, pasta, conferirMs: 120, som, click: clickFalso(doClick),
-    tempos: { trechoSeg: 0.3, assentarMs: 20, ruidoSeg: 4, show: { comecouMs: 60, tocouMs: 300, parouMs: 200, respiroMs: 100, juntoMs: 300 } }, alvos: [{ host: '127.0.0.1', porta: sim.porta }],
+    porta: 0, pasta, conferirMs: 120, calma: { porVez: 24, pausaMs: 0 }, som, click: clickFalso(doClick),
+    tempos: { juntarMs: 150, trechoSeg: 0.3, assentarMs: 20, ruidoSeg: 4, show: { comecouMs: 60, tocouMs: 300, parouMs: 200, respiroMs: 100, juntoMs: 300 } }, alvos: [{ host: '127.0.0.1', porta: sim.porta }],
     comandoUsb: [process.execPath, fileURLToPath(new URL('./ponte-falsa.js', import.meta.url)), String(usb.address().port)],
   })
   base = `http://localhost:${app.porta}`
@@ -95,6 +95,8 @@ test('pedido de outro site é recusado, e a tela do Mac só abre no Mac', async 
   assert.equal((await api('constructor')).codigo, 404)
 })
 test('ajusta só o próprio retorno, com subida suave até o limite', async () => {
+  assert.equal(app.banda.teto(3), 1, 'de fábrica vai até +10 dB')
+  await api('mac/configurar', { retorno: 3, teto: 0.75 })
   const antes = new Map(sim.estado); const n = sim.escritas.length
   assert.equal((await api('ajuste', { fonte: 'ch08', v: 1 })).codigo, 200)
   await ate(() => perto(sim.estado.get('/ch/08/mix/03/level'), 0.75), 6000, 'chegar no teto')
@@ -134,10 +136,58 @@ test('Falar tira do PA, abre nos retornos e devolve tudo igual', async () => {
   const antes = new Map(sim.estado)
   assert.equal((await api('falar', { ligado: true })).codigo, 200) // Ana, canal 13
   await ate(() => sim.estado.get('/ch/13/mix/fader') === 0 && perto(sim.estado.get('/ch/13/mix/06/level'), 0.5), 2000, 'abrir a fala')
-  assert.equal((await api('falar', { ligado: true }, T2)).codigo, 409, 'um por vez')
   await api('falar', { ligado: false })
   await ate(() => [...antes].every(([e, v]) => perto(sim.estado.get(e), v)), 2000, 'devolver')
   assert.equal(existsSync(join(pasta, 'fala-em-aberto.json')), false)
+})
+test('Falar: vários ao mesmo tempo, cada um devolve só o seu', async () => {
+  const antes = new Map(sim.estado), T4 = 'd'.repeat(32)
+  await api('pedir', { retorno: 3 }, T4); await api('mac/liberar', { id: T4, sim: true })
+  await api('falar', { ligado: true }) // Ana, canal 13
+  assert.equal((await api('falar', { ligado: true }, T2)).codigo, 200) // Caio, canal 15
+  assert.equal((await api('falar', { ligado: true }, T4)).codigo, 409, 'o mesmo microfone em dois celulares')
+  await ate(() => sim.estado.get('/ch/13/mix/fader') === 0 && sim.estado.get('/ch/15/mix/fader') === 0, 1500)
+  assert.ok(perto(sim.estado.get('/ch/15/mix/03/level'), 0.5) && perto(sim.estado.get('/ch/13/mix/05/level'), 0.5), 'um ouve o outro')
+  assert.equal(JSON.parse(readFileSync(join(pasta, 'fala-em-aberto.json'), 'utf8')).salvo.length, 14)
+  await api('falar', { ligado: false })
+  await ate(() => perto(sim.estado.get('/ch/13/mix/fader'), antes.get('/ch/13/mix/fader')), 1500)
+  assert.equal(sim.estado.get('/ch/15/mix/fader'), 0, 'o outro continua falando')
+  for (let i = 0; i < 5; i++) { await api('falar', { ligado: true, seguir: true }, T2); await espera(500) }
+  assert.equal(app.mesa.falas.size, 1); await api('mac/desligarFala', { id: T2 })
+  await ate(() => [...antes].every(([e, v]) => perto(sim.estado.get(e), v)), 2000, 'devolver os dois')
+  assert.equal(existsSync(join(pasta, 'fala-em-aberto.json')), false); await api('sair', {}, T4)
+})
+test('Falar com a mesa lenta: aplicou atrasado, e mesmo assim devolve tudo', async () => {
+  const antes = new Map(sim.estado), naHora = sim.usb, atrasadas = [], avisos = []
+  const anotar = (a) => avisos.push(a)
+  app.mesa.on('aviso', anotar)
+  sim.usb = (l) => atrasadas.push(l)
+  await api('falar', { ligado: true })
+  for (let i = 0; i < 20 && !avisos.length; i++) { await espera(300); await api('falar', { ligado: true, seguir: true }) }
+  assert.ok(avisos.length, 'desistiu e avisou')
+  sim.usb = naHora
+  atrasadas.forEach((l) => sim.usb(l))
+  assert.ok(perto(sim.estado.get('/ch/13/mix/05/level'), 0.5), 'aplicou depois')
+  await api('falar', { ligado: false })
+  await ate(() => [...antes].every(([e, v]) => perto(sim.estado.get(e), v)), 3000, 'devolver tudo')
+  app.mesa.off('aviso', anotar)
+})
+test('ler a mesa toda não atrapalha quem está mexendo', async () => {
+  const rapida = app.mesa.calma
+  app.mesa.calma = { porVez: 3, pausaMs: 40 }
+  await espera(700)
+  let n = sim.recebidos.length
+  app.mesa.ler()
+  await espera(500)
+  const lendo = sim.recebidos.length - n
+  assert.ok(lendo > 6 && lendo < 50, `${lendo} perguntas em meio segundo`)
+  const v = app.mesa.valores.get('/ch/01/mix/01/level')
+  app.mesa.gravar('/ch/01/mix/01/level', v)
+  await espera(80); n = sim.recebidos.length
+  await espera(350)
+  assert.ok(sim.recebidos.length - n < 12, `${sim.recebidos.length - n} perguntas enquanto alguém mexe`)
+  app.mesa.calma = rapida
+  await app.mesa.lendo
 })
 test('celular caiu falando: solta sozinho', async () => {
   const f = sim.estado.get('/ch/13/mix/fader')
@@ -196,6 +246,8 @@ test('guarda cópia da mesa a cada leitura', async () => {
   assert.ok(Object.keys(c.valores).length > 300)
 })
 
+const porFora = (e, v) => { sim.estado.set(e, v); sim.s.send(p.montar(e, v), app.mesa.rede.address().port, '127.0.0.1') }
+
 // ── Passagem de som e caixas ────────────────────────────────────────
 const parada = (x) => ate(() => !x.ocupada, 12000, 'terminar')
 const iguais = (a, b, menos = []) => [...a].filter(([e, v]) => !perto(b.get(e), v, 0.004) && !menos.includes(e)).map(([e, v]) => [e, v, b.get(e)])
@@ -234,6 +286,14 @@ test('passagem: aplicar muda o ganho sem mudar o volume de ninguém', async () =
   assert.deepEqual(outros, [], 'outros canais ficam como estavam')
   await api('mac/desfazerCanal', { canal: 8 }); await parada(app.passagem)
   assert.deepEqual(iguais(antes, sim.estado), [], 'desfazer volta tudo')
+})
+test('passagem: avisa antes de aplicar quando um fader vai bater no máximo', async () => {
+  const e = '/ch/08/mix/05/level', antes = sim.estado.get(e), nivel = som.nivel[8]
+  porFora(e, 0.95); som.nivel[8] = 3 // +8 dB no retorno do Caio, e o som chegando forte demais
+  await espera(100); await api('mac/gravarCanal', { canal: 8 }); await parada(app.passagem)
+  const v = app.passagem.visao()
+  assert.match(v.avisos.join(), /batem no máximo.*no retorno de Caio \(-\d/, v.erro); assert.deepEqual(v.bom, [-14, -8])
+  som.nivel[8] = nivel; porFora(e, antes); app.passagem.zerar(); await espera(300)
 })
 test('passagem: canal sem som avisa e não muda nada', async () => {
   const antes = new Map(sim.estado); som.nivel[2] = null

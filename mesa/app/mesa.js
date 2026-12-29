@@ -21,9 +21,16 @@ const FALA_SOLTA_MS = 2000
 // Em canais em par, uma rajada faz a mesa oscilar entre o valor velho e o novo
 // por segundos (medido em 28/12/2026: some a partir de 60 ms)
 const INTERVALO_DO_PAR_MS = 80
+// Muita pergunta de uma vez deixa a mesa lenta: ela para de responder e demora
+// a aplicar o que vem da USB (medido em 29/12: até 1,7 s). Com 3 a cada 40 ms
+// ela segue normal. Só a primeira leitura, com ninguém mexendo ainda, é rápida
+const CALMA = { porVez: 3, pausaMs: 40 }
+const VEZ_DE_QUEM_MEXE_MS = 600
+// Quanto esperar antes de cada conferência, em vezes de conferirMs
+const ESPERAS = [1, 1, 2, 4, 8]
 const ANTES_DO_FADER = 3 // ponto do envio: até 3 vem antes do fader
 
-const igual = (endereco, a, b) => a === b || Math.abs(a - b) <= (inteiro(endereco) ? 0 : 0.007)
+export const igual = (endereco, a, b) => a === b || Math.abs(a - b) <= (inteiro(endereco) ? 0 : 0.007)
 
 export function proximoPasso(atual, alvo, ms = PASSO_MS) {
   if (alvo <= atual) return alvo
@@ -50,12 +57,16 @@ export function alvosDaRede(redes = networkInterfaces()) {
 }
 
 export class Mesa extends EventEmitter {
-  constructor({ usb, pasta, alvos, conferirMs = 500 }) {
+  constructor({ usb, pasta, alvos, conferirMs = 500, calma = CALMA }) {
     super()
     this.usb = usb
     this.pasta = pasta
     this.alvosFixos = alvos
     this.conferirMs = conferirMs
+    this.calma = calma
+    this.ultimaEscrita = 0
+    this.vezDaCopia = 0
+    this.copiando = 0
     this.valores = new Map()
     this.comeco = new Map() // como a mesa estava na primeira leitura da sessão
     this.mudados = new Set() // o que este programa já mudou
@@ -63,12 +74,13 @@ export class Mesa extends EventEmitter {
     this.escritoEm = new Map()
     this.fila = [] // o que vai pros canais em par, com intervalo
     this.conferencias = new Map()
+    this.decidindo = new Map() // gravando e conferindo agora: resposta atrasada não conta
     this.coletas = new Set()
     this.lidaEm = null
     this.modelo = null
     this.endereco = null
     this.ouvidaEm = 0
-    this.fala = null
+    this.falas = new Map() // quem: { canal, salvo, vistaEm, nome }. Cada um com o seu microfone
     this.arquivoDaFala = join(pasta, 'fala-em-aberto.json')
     this.arquivoDoEmprestimo = join(pasta, 'regulagem-em-aberto.json')
     this.emprestados = null
@@ -80,7 +92,7 @@ export class Mesa extends EventEmitter {
     this.rede.bind(0, () => this.procurar())
 
     usb.on('mudou', (ligada) => {
-      if (ligada && this.fala) this.soltar() // o cabo voltou no meio de uma fala
+      if (ligada) this.soltar() // o cabo voltou no meio de uma fala
       this.emit('mudou')
     })
     usb.on('fader', ({ endereco, valor }) => this.avisoDaUsb(endereco, valor))
@@ -112,6 +124,7 @@ export class Mesa extends EventEmitter {
 
   escrever(endereco, texto) {
     if (!this.usb.ligada) return false
+    this.ultimaEscrita = Date.now()
     if (!this.emPar(endereco)) return this.usb.enviar(texto)
     // Só o valor mais novo de cada ajuste interessa
     this.fila = this.fila.filter((f) => f.endereco !== endereco)
@@ -174,10 +187,12 @@ export class Mesa extends EventEmitter {
     if (!this.valores.has(endereco)) return
     const p = this.principal(endereco)
     if (this.alvos.has(p) || Date.now() - (this.escritoEm.get(p) || 0) < 400) return
-    if (this.fala?.salvo.has(p)) return
+    if (this.falaDe(p) || this.conferencias.has(p) || this.decidindo.has(p)) return // a conferência decide
     const antes = this.valores.get(endereco)
     if (antes === v) return
     this.valores.set(endereco, v)
+    // Em par, os dois lados mudam juntos: conta uma vez só
+    if (endereco === p && !igual(endereco, antes, v)) this.emit('porFora', { endereco, antes, v })
     this.emit('mudou')
   }
 
@@ -187,17 +202,23 @@ export class Mesa extends EventEmitter {
     if (antes !== undefined && Math.abs(antes - v) > 0.012) this.novidade(endereco, v)
   }
 
-  async consultar(enderecos, passes = 25) {
+  // Com calma: poucas por vez, e espera enquanto alguém mexe na mesa
+  async consultar(enderecos, passes = 25, calma = false, seguir = () => true) {
+    const porVez = calma ? this.calma.porVez : 24
+    const dormir = (ms) => new Promise((ok) => setTimeout(ok, ms))
     const c = { falta: new Set(enderecos), lidos: new Map() }
     this.coletas.add(c)
     try {
       for (let p = 0; p < passes && c.falta.size && this.endereco; p++) {
         const lista = [...c.falta]
-        for (let i = 0; i < lista.length; i += 24) {
-          const lote = lista.slice(i, i + 24)
+        for (let i = 0; i < lista.length && this.endereco && seguir(); i += porVez) {
+          while (calma && this.endereco && Date.now() - this.ultimaEscrita < VEZ_DE_QUEM_MEXE_MS) await dormir(50)
+          const lote = lista.slice(i, i + porVez)
+          const inicio = Date.now()
           lote.forEach((e) => this.perguntar(e))
           // O Wi-Fi às vezes trava por uns segundos: aí espera mais, em vez de desistir
-          for (let t = 0; t < (Date.now() - this.ouvidaEm > 400 ? 50 : 12) && lote.some((e) => c.falta.has(e)); t++) await new Promise((ok) => setTimeout(ok, 10))
+          for (let t = 0; t < (Date.now() - this.ouvidaEm > 400 ? 50 : 12) && lote.some((e) => c.falta.has(e)); t++) await dormir(10)
+          if (calma) await dormir(Math.max(0, this.calma.pausaMs - (Date.now() - inicio)))
         }
       }
     } finally {
@@ -209,12 +230,13 @@ export class Mesa extends EventEmitter {
   // Leitura do estado inteiro. Só vale completa
   ler() {
     if (this.lendo) return this.lendo
+    this.vezDaCopia++ // a cópia em andamento para: seriam duas leituras juntas
     this.lendo = (async () => {
       this.emit('mudou')
-      const { lidos, falta } = await this.consultar(ESSENCIAIS)
+      const { lidos, falta } = await this.consultar(ESSENCIAIS, 25, Boolean(this.lidaEm))
       if (falta.size) return false
       for (const [e, v] of lidos) {
-        if (this.fala?.salvo.has(this.principal(e)) || this.alvos.has(this.principal(e))) continue
+        if (this.falaDe(this.principal(e)) || this.alvos.has(this.principal(e))) continue
         this.valores.set(e, v)
       }
       if (!this.comeco.size) this.comeco = new Map(this.valores)
@@ -226,12 +248,15 @@ export class Mesa extends EventEmitter {
   }
 
   async guardarCopia() {
-    const { lidos, falta } = await this.consultar(COMPLETO, 12)
-    if (!lidos.size) return
+    const vez = ++this.vezDaCopia
+    this.copiando++
+    const { lidos, falta } = await this.consultar(COMPLETO, 12, true, () => vez === this.vezDaCopia).finally(() => { this.copiando--; this.emit('mudou') })
+    if (!lidos.size || !this.endereco || vez !== this.vezDaCopia) return
     const nome = new Date().toLocaleString('sv-SE').replace(' ', '-').replaceAll(':', '')
     writeFileSync(join(this.pasta, 'leituras', `mesa-${nome}.json`),
       JSON.stringify({ mesa: this.modelo, semResposta: [...falta], valores: Object.fromEntries(lidos) }, null, 1))
     this.copia = lidos
+    this.emit('copia')
   }
 
   // ── USB: gravar ───────────────────────────────────────────────────
@@ -242,56 +267,67 @@ export class Mesa extends EventEmitter {
     for (const lado of this.lados(e)) this.valores.set(lado, v)
     this.mudados.add(e)
     this.escritoEm.set(e, Date.now())
-    if (conferir) this.conferirDepois(e)
+    if (conferir) this.conferirDepois(e, v)
     else { clearTimeout(this.conferencias.get(e)); this.conferencias.delete(e) }
     return true
   }
 
-  // Pergunta de volta se a mesa aplicou. Se não aplicou, tenta mais uma vez
-  conferirDepois(endereco, tentativa = 1) {
+  async decidir(enderecos, fazer) {
+    for (const e of enderecos) this.decidindo.set(e, (this.decidindo.get(e) || 0) + 1)
+    try { return await fazer() } finally {
+      for (const e of enderecos) { const n = this.decidindo.get(e) - 1; if (n) this.decidindo.set(e, n); else this.decidindo.delete(e) }
+    }
+  }
+
+  // Pergunta de volta se a mesa aplicou. Se não aplicou, manda de novo, com
+  // esperas cada vez maiores: ocupada, ela aplica atrasado
+  conferirDepois(endereco, queria, tentativa = 1) {
     clearTimeout(this.conferencias.get(endereco))
     this.conferencias.set(endereco, setTimeout(async () => {
       this.conferencias.delete(endereco)
       if (!this.naRede || this.alvos.has(endereco)) return
-      if (this.fila.length || this.escoando) return this.conferirDepois(endereco, tentativa)
+      if (this.fila.length || this.escoando) return this.conferirDepois(endereco, queria, tentativa)
       const lados = this.lados(endereco)
-      const queria = this.valores.get(endereco)
-      const { lidos } = await this.consultar(lados, 6)
+      const { lidos } = await this.decidir([endereco], () => this.consultar(lados, 6))
       // O lado que ficou mais longe do pedido
       const real = lados.map((l) => lidos.get(l)).filter((x) => x !== undefined).sort((a, b) => Math.abs(b - queria) - Math.abs(a - queria))[0]
-      if (real === undefined || this.conferencias.has(endereco) || this.alvos.has(endereco)) return
-      if (igual(endereco, real, queria)) {
-        if (!this.fala?.salvo.has(endereco)) for (const l of lados) if (lidos.has(l)) this.valores.set(l, lidos.get(l))
-      } else if (tentativa < 3 && this.escrever(endereco, textoDe(endereco, queria))) {
+      if (this.conferencias.has(endereco) || this.alvos.has(endereco)) return
+      const insiste = tentativa < ESPERAS.length
+      if (real === undefined) { // não respondeu: pergunta de novo, sem concluir nada
+        if (insiste) this.conferirDepois(endereco, queria, tentativa + 1)
+      } else if (igual(endereco, real, queria)) {
+        if (!this.falaDe(endereco)) for (const l of lados) if (lidos.has(l)) this.valores.set(l, lidos.get(l))
+      } else if (insiste && this.escrever(endereco, textoDe(endereco, queria))) {
         for (const l of lados) this.valores.set(l, queria)
         this.escritoEm.set(endereco, Date.now())
-        this.conferirDepois(endereco, tentativa + 1)
+        this.conferirDepois(endereco, queria, tentativa + 1)
       } else {
         for (const l of lados) this.valores.set(l, real)
         this.emit('aviso', `A mesa não aceitou um ajuste em ${endereco}.`)
         this.emit('mudou')
       }
-    }, this.emPar(endereco) ? this.conferirMs * 2 : this.conferirMs))
+    }, this.conferirMs * ESPERAS[tentativa - 1] * (this.emPar(endereco) ? 2 : 1)))
   }
 
   // Leva um fader até o alvo, subindo suave
   levar(pedido, alvo) {
     const endereco = this.principal(pedido)
     if (!podeGravar(endereco)) throw new Error(`Não mudo ${endereco}`)
-    if (!this.pronta) return false
+    if (!this.pronta || this.emprestado(endereco)) return false
     const v = Math.max(0, Math.min(1, alvo))
     // Já está lá: não manda nada
-    const indo = this.fala?.salvo.get(endereco) ?? this.alvos.get(endereco) ?? this.valores.get(endereco)
+    const fala = this.falaDe(endereco)
+    const indo = fala?.salvo.get(endereco) ?? this.alvos.get(endereco) ?? this.valores.get(endereco)
     if (Math.abs(indo - v) < 0.0005) return true
     // Falando agora: guarda pra quando soltar, sem mexer no que está valendo
-    if (this.fala?.salvo.has(endereco)) { this.fala.salvo.set(endereco, v); this.guardarFala() }
+    if (fala) { fala.salvo.set(endereco, v); this.guardarFalas() }
     else this.alvos.set(endereco, v)
     this.emit('mudou')
     return true
   }
 
   andar() {
-    if (this.fala && Date.now() - this.fala.vistaEm > FALA_SOLTA_MS) this.soltar()
+    for (const [quem, f] of this.falas) if (Date.now() - f.vistaEm > FALA_SOLTA_MS) this.soltar(quem)
     if (!this.alvos.size) return
     if (!this.pronta) { this.alvos.clear(); return this.emit('mudou') }
     for (const [endereco, alvo] of this.alvos) {
@@ -307,19 +343,26 @@ export class Mesa extends EventEmitter {
     const dele = (e) => !retorno || e === `/bus/${retorno}/mix/fader` || e.endsWith(`/mix/0${retorno}/level`)
     let n = 0
     for (const e of this.mudados) {
-      if (!dele(e) || !this.comeco.has(e) || this.valores.get(e) === this.comeco.get(e)) continue
+      if (!dele(e) || this.emprestado(e) || !this.comeco.has(e) || this.valores.get(e) === this.comeco.get(e)) continue
       if (podeGravar(e) ? this.levar(e, this.comeco.get(e)) : this.gravar(e, this.comeco.get(e), true)) n++
     }
     return n
   }
 
   // ── Falar: a voz sai do PA e abre nos retornos até desligar ───────
+  // Quantos quiserem ao mesmo tempo, cada um com o próprio microfone
+  falaDe(endereco) {
+    for (const f of this.falas.values()) if (f.salvo.has(endereco)) return f
+    return null
+  }
+
   falar(canal, quem, nivel) {
-    if (this.fala) {
-      if (this.fala.quem !== quem) return { erro: `${this.fala.nome || 'Outra pessoa'} está falando.` }
-      this.fala.vistaEm = Date.now()
+    const minha = this.falas.get(quem)
+    if (minha) {
+      minha.vistaEm = Date.now()
       return { ok: true }
     }
+    if ([...this.falas.values()].some((f) => f.canal === canal)) return { erro: 'Esse microfone já está no Falar, em outro celular.' }
     if (!this.pronta) return { erro: this.motivo }
     const fader = faderDoCanal(canal)
     if (!FONTES.some((f) => f.id === canal && canal.startsWith('ch'))) return { erro: 'Esse canal não é de voz.' }
@@ -331,37 +374,43 @@ export class Mesa extends EventEmitter {
       salvo.set(e, this.alvos.get(e) ?? this.valores.get(e))
     }
     for (const e of salvo.keys()) this.alvos.delete(e)
-    this.fala = { canal, quem, salvo, vistaEm: Date.now(), nome: this.valores.get(`/ch/${canal.slice(2)}/config/name`) }
-    this.guardarFala()
+    const mexidos = new Set([fader])
+    this.falas.set(quem, { canal, salvo, mexidos, vistaEm: Date.now(), nome: this.valores.get(`/ch/${canal.slice(2)}/config/name`) })
+    this.guardarFalas()
     this.gravar(fader, 0) // primeiro sai do PA, depois abre nos retornos
     for (const r of RETORNOS) {
       const e = envio(canal, r)
-      if (salvo.get(e) < nivel) this.gravar(e, nivel)
+      if (salvo.get(e) < nivel) { mexidos.add(e); this.gravar(e, nivel) }
     }
     this.emit('mudou')
     return { ok: true }
   }
 
-  guardarFala() {
-    writeFileSync(this.arquivoDaFala, JSON.stringify({ canal: this.fala.canal, salvo: [...this.fala.salvo] }))
+  guardarFalas() {
+    if (!this.falas.size) return rmSync(this.arquivoDaFala, { force: true })
+    writeFileSync(this.arquivoDaFala, JSON.stringify({ salvo: [...this.falas.values()].flatMap((f) => [...f.salvo]) }))
   }
 
+  // Sem dizer quem, desliga todos
   soltar(quem) {
-    if (!this.fala || (quem && this.fala.quem !== quem)) return false
     if (!this.usb.ligada) return false // devolve quando o cabo voltar
-    const { salvo, canal } = this.fala
-    this.fala = null
-    const fader = faderDoCanal(canal)
-    for (const [e, v] of salvo) if (e !== fader && this.valores.get(e) !== v) this.gravar(e, v)
-    this.gravar(fader, salvo.get(fader))
-    rmSync(this.arquivoDaFala, { force: true })
-    this.emit('mudou')
-    return true
+    const saindo = quem ? [quem].filter((q) => this.falas.has(q)) : [...this.falas.keys()]
+    for (const q of saindo) {
+      const { salvo, canal, mexidos } = this.falas.get(q)
+      this.falas.delete(q)
+      const fader = faderDoCanal(canal)
+      // O que o Falar mexeu volta sempre, mesmo que pareça igual: a mesa pode
+      // ter aplicado atrasado
+      for (const [e, v] of salvo) if (e !== fader && (mexidos.has(e) || this.valores.get(e) !== v)) this.gravar(e, v)
+      this.gravar(fader, salvo.get(fader))
+    }
+    if (saindo.length) { this.guardarFalas(); this.emit('mudou') }
+    return saindo.length > 0
   }
 
   // O programa caiu no meio de uma fala ou medição: o técnico decide devolver
   get emAberto() {
-    return (!this.fala && existsSync(this.arquivoDaFala)) || (!this.emprestados && existsSync(this.arquivoDoEmprestimo))
+    return (!this.falas.size && existsSync(this.arquivoDaFala)) || (!this.emprestados && existsSync(this.arquivoDoEmprestimo))
   }
   devolverEmAberto() {
     if (!this.emAberto || !this.pronta) return false
@@ -375,8 +424,8 @@ export class Mesa extends EventEmitter {
 
   // ── Parte técnica: só a tela do Mac chega aqui ────────────────────
   // Lê ajustes que não estão na leitura do dia a dia, antes de mexer neles
-  async conhecer(enderecos) {
-    const { lidos, falta } = await this.consultar(this.comPares(enderecos))
+  async conhecer(enderecos, calma = false) {
+    const { lidos, falta } = await this.consultar(this.comPares(enderecos), 25, calma)
     if (falta.size) throw new Error('A mesa não respondeu tudo pela rede. Tente de novo.')
     for (const [e, v] of lidos) {
       this.valores.set(e, v)
@@ -386,7 +435,8 @@ export class Mesa extends EventEmitter {
   }
 
   // Grava e confere pela rede antes de seguir. Devolve o que a mesa recusou
-  async aplicar(pares) {
+  aplicar(pares) { return this.decidir(pares.map(([e]) => this.principal(e)), () => this.aplicarJa(pares)) }
+  async aplicarJa(pares) {
     const dormir = (ms) => new Promise((ok) => setTimeout(ok, ms))
     let falta = [...new Map(pares.map(([e, v]) => [this.principal(e), v]))]
     const temPar = falta.some(([e]) => this.emPar(e))
@@ -416,6 +466,9 @@ export class Mesa extends EventEmitter {
     return falta.map(([e]) => e)
   }
 
+  // Em uso por uma medição ou pela gravação: ninguém mais mexe até devolver
+  emprestado(endereco) { return Boolean(this.emprestados?.some(([e]) => e === endereco)) }
+
   // Mexe por um instante e devolve. O que estava fica guardado em arquivo,
   // caso o programa caia no meio
   async emprestar(enderecos, fazer) {
@@ -432,7 +485,7 @@ export class Mesa extends EventEmitter {
       if (!ficou.length) {
         rmSync(this.arquivoDoEmprestimo, { force: true })
         for (const [e] of antes) if (!mudadosAntes.has(e)) this.mudados.delete(e)
-      } else this.emit('aviso', 'Não consegui devolver tudo depois da medição. Use "Devolver como estava".')
+      } else this.emit('aviso', 'Não consegui devolver tudo como estava. Use "Devolver como estava", no topo.')
       this.emit('mudou')
     }
   }
@@ -476,6 +529,7 @@ export class Mesa extends EventEmitter {
     this.conferencias.forEach((t) => clearTimeout(t))
     while (this.fila.length || this.escoando) await new Promise((ok) => setTimeout(ok, 10))
     await this.usb.fechar()
+    this.endereco = null // quem ainda estiver lendo para aqui
     try { this.rede.close() } catch { /* já fechou */ }
   }
 }

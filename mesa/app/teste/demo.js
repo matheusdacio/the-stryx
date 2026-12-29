@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import process from 'node:process'
 import { fileURLToPath } from 'node:url'
+import { montar } from '../protocolo.js'
 import { compilarPonte, iniciar } from '../servidor.js'
 import { Simulada, SomFalso, clickFalso } from './simulada.js'
 
@@ -28,4 +29,11 @@ app.show.receber({ evento: { id: 'demo', nome: 'Ensaio de sábado' }, musicas: [
   { titulo: 'Primeira Música', artista: 'Banda Exemplo', tom: 'Em', bpm: 128, cantor: 'Ana', notas: 'Final: refrão 2x, parada seca no 4', cifra: 'Em   C   G   D\nLetra de exemplo, só pra testar\nAm   C   Em', bloco: 'Bloco 1' },
   { titulo: 'Outra Canção com Nome Comprido', artista: 'Outra Banda', tom: 'A', bpm: 96, notas: 'Começa só com o baixo', bloco: 'Bloco 1', emenda: true },
   { titulo: 'Sem BPM', bloco: 'Bloco 2' }] })
+// Alguém mexe por fora depois da primeira cópia, pra ver o aviso e a comparação
+app.mesa.once('copia', () => {
+  for (const [e, v] of [['/headamp/08/gain', 50.5 / 72], ['/ch/08/mix/05/level', 0.95], ['/ch/08/mix/fader', 1], ['/ch/09/mix/03/level', 0.6]]) {
+    sim.estado.set(e, v)
+    sim.s.send(montar(e, v), app.mesa.rede.address().port, '127.0.0.1')
+  }
+})
 console.log(`Demonstração em http://localhost:${app.porta}/mac (celular: http://localhost:${app.porta}/)`)

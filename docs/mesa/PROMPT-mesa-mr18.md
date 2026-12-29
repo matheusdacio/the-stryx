@@ -150,7 +150,7 @@ Todo teste com som começa com o fone fora do ouvido.
 - **E3-2. Conteúdo:** volume geral do meu retorno em cima; depois um fader por canal, com o nome e a cor que estão na mesa. O canal da pessoa vem primeiro, com o rótulo "Eu".
 - **E3-3. Quem usa qual:** na primeira vez, a pessoa escolhe o nome e o Mac confirma. O aparelho fica lembrado. Os nomes já estão na mesa: 1 Cristiano, 2 Juninho, 3 Matheus, 4 Marcio, 5 Marcos, 6 Albano.
 - **E3-4. Proteção do ouvido**, aplicada no Mac, não só na tela:
-  - teto por retorno, que só o técnico muda. Padrão: 0 dB, ou o valor que já está na mesa, se for maior (há envios em +10 dB). O teto nunca abaixa nada sozinho;
+  - teto por retorno, que só o técnico muda. Padrão: +10 dB, o máximo da mesa (mudado em 29/12, a pedido dele; antes era 0 dB). O teto nunca abaixa nada sozinho;
   - subida limitada a 6 dB por segundo; descida imediata.
 - **E3-5. Mesa fora do ar:** se o Mac perder a USB ou o celular perder o Mac, travar os faders e avisar "A mesa não está conectada". Pedido antigo não pode ser aplicado depois: ignorar os com mais de 10s.
 - **E3-6. Guardar e voltar:** "Salvar meu retorno" e "Usar o do último ensaio".
@@ -159,7 +159,11 @@ Todo teste com som começa com o fone fora do ouvido.
 - **E3-8. Botão "Falar"** para cada vocalista, na tela do próprio retorno (pedido do Cristiano em 28/12). Um toque liga, outro desliga (mudado em 29/12, a pedido dele; antes era segurar):
   - fecha o fader do canal no PA e abre a voz nos retornos, no nível combinado. Os envios estão antes do fader, então os retornos continuam ouvindo. Não usar o mudo do canal: ele cala os retornos também;
   - ao desligar, devolve fader e envios exatos de antes. Se o celular cair, travar ou bloquear a tela, desliga sozinho em 2 segundos, e só religa com outro toque;
-  - uma pessoa por vez. As telas mostram quem está falando;
+  - quantos quiserem ao mesmo tempo, cada um com o próprio microfone (mudado em 29/12, a pedido dele; antes era um por vez). As telas mostram quem está falando;
+  - ao desligar, volta tudo que o Falar mexeu, mesmo que pareça igual: a mesa ocupada aplica atrasado (visto em 29/12);
+  - (29/12) gravação da banda (`fita.js`, `ponte gravarbanda` e `tocarbanda`): canal N sai na USB N e volta nela (`rtnsw`), conferido na mesa. Ao tocar, desconta o `rtntrim` e acompanha o ganho atual. O Playlist fecha porque ouve a USB 1/2, por onde voltam bumbo e caixa. Provado na mesa em 29/12 com um bipe por canal: os 16 voltaram no lugar certo e em -30,0 dB, a troca leva 1,1 s e a volta 0,8 s. Matar o programa no meio deixa os microfones desligados, e ao abrir de novo "Devolver como estava" conserta;
+  - (29/12) o ganho do Baixo subiu 18 dB fora do programa e ninguém percebeu. Por isso existem `vigia.js` (avisa), `historico.js` (anota) e `copias.js` (devolve). O M-AIR Edit pode ficar aberto: o Cristiano usa os dois. Com ele aberto, um par às vezes fica indo e voltando por até 2 s, mas o programa confere e termina certo: 30 de 30 arrastos em até 0,3 s, e 14 de 14 grupos de 5 ajustes (o pior levou 10 s), medido em 29/12. Não ajudou: mandar os dois lados, esperar a confirmação de cada valor, nem desligar `linkcfg/fdrmute`, que não vale para os envios; A devolução recusa cópia com outra ordem de canais e nunca toca em phantom, Main nem no retorno do click;
+  - ler a mesa toda é devagar de propósito, 3 perguntas a cada 40 ms, e para enquanto alguém mexe. Com 6 já houve atraso, com 12 ou mais ela para de responder.
   - aceita pedal Bluetooth ou USB ligado ao Mac, para quem está com as mãos ocupadas.
 
 ### Dados

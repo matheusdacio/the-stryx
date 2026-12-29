@@ -3,10 +3,13 @@ import { spawn } from 'node:child_process'
 import { Buffer } from 'node:buffer'
 import { readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { createInterface } from 'node:readline'
 
 const ERROS = {
   2: 'O Mac não deixou ouvir a mesa. Libere o Microfone pro Stryx Mesa em Ajustes > Privacidade e Segurança.',
   3: 'Não achei o som da mesa na USB.', 4: 'O som da mesa não abriu.', 5: 'Não chegou som nesse canal. Confira o cabo e o phantom.',
+  6: 'O Mac não conseguiu guardar a gravação. Veja se tem espaço.', 7: 'O Mac não deu conta de gravar tudo. Feche outros programas e grave de novo.',
+  8: 'Essa gravação está com defeito.', 9: 'A mesa está em outra taxa de som. Ponha em 48 kHz, como na gravação.',
 }
 // O click fica com o som aberto, pra começar na hora em que pedem
 export const abrirClick = (ponte) => (canais, aoCair) => {
@@ -59,6 +62,26 @@ export class Som {
       return mic ? paraSom(readFileSync(this.saida)) : null
     } finally { rmSync(this.entrada, { force: true }); rmSync(this.saida, { force: true }) }
   }
+
+  // A banda inteira: fica aberto até parar(). O andamento chega como 'pedindo',
+  // 'indo' ou { t, picos }; fim devolve null ou o erro
+  banda(args, aoAndar) {
+    if (this.processo) throw new Error('Espere o som atual acabar.')
+    const p = spawn(this.ponte, args, { stdio: ['pipe', 'pipe', 'inherit'] })
+    this.processo = p
+    p.stdin.on('error', () => {})
+    createInterface({ input: p.stdout }).on('line', (l) => {
+      const [, t, picos] = /^t ([\d.]+)(?: (.+))?$/.exec(l) || []
+      aoAndar(t === undefined ? l : { t: Number(t), ...(picos ? { picos: picos.split(',').map(Number) } : {}) })
+    })
+    const fim = new Promise((ok) => {
+      p.on('error', (e) => { this.processo = null; ok(e) })
+      p.on('close', (c) => { this.processo = null; ok(c ? new Error(ERROS[c] || 'O som falhou.') : null) })
+    })
+    return { fim, mandar: (l) => p.stdin.write(`${l}\n`), parar: () => { p.stdin.end(); return fim } }
+  }
+  gravarBanda(arquivo, aoAndar) { return this.banda(['gravarbanda', arquivo], aoAndar) }
+  tocarBanda(arquivo, de, volumes, aoAndar) { return this.banda(['tocarbanda', arquivo, String(de), volumes.map((v) => v.toFixed(5)).join(',')], aoAndar) }
 
   parar() { this.parado = true; this.processo?.kill() }
 }

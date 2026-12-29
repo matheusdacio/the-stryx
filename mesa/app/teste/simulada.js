@@ -2,6 +2,7 @@
 // aplica o que chega pela "USB" (ponte-falsa.js, em texto, nível em dB)
 import { Buffer } from 'node:buffer'
 import dgram from 'node:dgram'
+import { writeFileSync } from 'node:fs'
 import { FONTES, PARES, RETORNOS, COMPLETO, abrir, doisLados, elo, envio, envioDoClick, faderDoCanal, montar, paraDb, paraNivel, pontoDoEnvio, volume } from '../protocolo.js'
 
 const NOMES = ['Bumbo', 'Caixa', 'Tom 1', 'Tom 2', 'Over L', 'Over R', 'Surdo', 'Baixo', 'Violao', 'Gtr Base', 'Gtr Solo',
@@ -170,6 +171,23 @@ export class SomFalso {
     })
   }
   parar() {}
+
+  // A banda de mentira: grava em silêncio e "toca" contando o tempo
+  banda(args, aoAndar, picos) {
+    let t = args.de || 0, acabou
+    const fim = new Promise((ok) => { acabou = ok })
+    this.fita = { ...args, ligados: null, pulos: [] }
+    setTimeout(() => aoAndar('indo'), 5)
+    const r = setInterval(() => { t += 0.5; aoAndar({ t, ...(picos ? { picos } : {}) }) }, this.passoMs || 20)
+    const parar = (erro = null) => { clearInterval(r); acabou(erro); return fim }
+    this.cair = (m) => parar(new Error(m))
+    return { fim, parar: () => parar(), mandar: (l) => { this.fita.pulos.push(l); t = Number(l.split(' ')[1]) } }
+  }
+  gravarBanda(arquivo, aoAndar) {
+    writeFileSync(arquivo, 'som')
+    return this.banda({ arquivo }, aoAndar, this.picos || [-3, -8, -14, -12, -18, -18, -20, -11, -90, -15, -13, -16, -0.2, -14, -10, -16].map(Math.round))
+  }
+  tocarBanda(arquivo, de, volumes, aoAndar) { return this.banda({ arquivo, de, volumes }, aoAndar) }
 }
 
 export function clickFalso(registro) {

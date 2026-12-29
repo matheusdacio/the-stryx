@@ -63,7 +63,7 @@ export class Banda {
     return (nome && FONTES.find((f) => f.id.startsWith('ch') && simples(this.nomeDaFonte(f)) === nome)?.id) || null
   }
 
-  teto(r) { return this.dados.retornos[r]?.teto ?? 0.75 } // 0 dB
+  teto(r) { return this.dados.retornos[r]?.teto ?? 1 } // +10 dB, o máximo da mesa. O técnico pode baixar no Mac
   // O teto nunca abaixa nada: se já estava acima dele no começo, vale o que estava
   limite(r, endereco) { return Math.max(this.teto(r), this.mesa.comeco.get(endereco) ?? 0) }
 
@@ -86,7 +86,7 @@ export class Banda {
       const e = envio(f.id, r)
       return {
         id: f.id, nome: f.nome, cor: this.mesa.valores.get(`${f.base}/config/color`) ?? 7,
-        v: this.mesa.fala?.salvo.get(e) ?? this.mesa.alvos.get(e) ?? this.mesa.valores.get(e) ?? 0,
+        v: this.mesa.falaDe(e)?.salvo.get(e) ?? this.mesa.alvos.get(e) ?? this.mesa.valores.get(e) ?? 0,
         max: this.limite(r, e), eu: f.id === eu,
       }
     })
@@ -131,7 +131,7 @@ export class Banda {
     return {
       ...geral, estado: 'liberado', nome, volume: this.volume(a.retorno), fontes: mesa.lidaEm ? this.fontes(a.retorno) : [],
       salvo: this.dados.salvos[a.retorno]?.em || null, podeFalar: Boolean(voz),
-      fala: mesa.fala ? { nome: mesa.fala.nome, eu: mesa.fala.quem === token } : null,
+      falando: [...mesa.falas].filter(([q]) => q !== token).map(([, f]) => f.nome),
     }
   }
 
@@ -140,7 +140,7 @@ export class Banda {
     return {
       pronta: mesa.pronta, motivo: mesa.motivo, usb: mesa.usb.ligada, rede: mesa.naRede, modelo: mesa.modelo,
       lendo: Boolean(mesa.lendo), lidaEm: mesa.lidaEm, mudados: mesa.mudados.size, emAberto: mesa.emAberto,
-      fala: mesa.fala ? { nome: mesa.fala.nome } : null, nivelDaFala: this.dados.nivelDaFala,
+      falando: [...mesa.falas].map(([id, f]) => ({ id, nome: f.nome })), nivelDaFala: this.dados.nivelDaFala,
       retornos: RETORNOS.map((r) => ({
         r, nome: this.nomeDoRetorno(r), teto: this.teto(r), voz: this.canalDeVoz(r), troca: !this.dados.retornos[r]?.naoTroca, volume: this.volume(r).v,
         aparelhos: Object.entries(this.dados.aparelhos).filter(([, a]) => a.retorno === r && a.liberado)
