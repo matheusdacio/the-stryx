@@ -5,7 +5,7 @@ A tela única da banda no show, sem internet: músicas, retorno, Falar e click. 
 ## Abrir
 
 1. Mac na USB da mesa. Mac e mesa no roteador da banda.
-2. **Feche o M-AIR Edit.** Com os dois abertos, os overs (canais em par) podem ficar oscilando.
+2. O M-AIR Edit pode ficar aberto junto.
 3. Abra o aplicativo **Stryx Mesa**. O navegador abre a tela do Mac. Deixe o aplicativo aberto enquanto a banda usa, e saia pelo botão Encerrar.
 4. Na primeira vez o Mac pede duas permissões: rede local e microfone. A rede acha a mesa; o microfone é como o som dela chega.
 
@@ -41,7 +41,7 @@ Um microfone onde fica o público, a banda em silêncio e o ruído subindo aos p
 
 - **O que mudou:** quem mexeu em quê e quando, inclusive ganhos e volumes mexidos fora do Stryx Mesa.
 - **Cópias:** o programa guarda uma toda vez que encontra a mesa. Escolha uma, veja o que está diferente e devolva só o que quiser. Dá para desfazer. Ela não mexe em phantom, Main, nomes, EQ dos canais nem efeitos.
-- **Avisos no topo:** ganho mudado por fora (com botão para voltar) e M-AIR Edit aberto.
+- **Ganho mudado por fora:** aparece um aviso no topo. **Compensar nos volumes** fica com o ganho novo e deixa o PA e os retornos soando como antes; dá também para voltar o ganho.
 
 ## Se algo sair errado
 

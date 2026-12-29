@@ -73,6 +73,26 @@ test('ganho mudou por fora: avisa, anota e devolve', async () => {
   porFora(e, 0.6); await ate(() => app.vigia.visao().ganhos.length === 1, 2000); porFora(e, antes)
   await ate(() => !app.vigia.visao().ganhos.length, 2000, 'voltou sozinho: o aviso some')
 })
+test('ganho mudou por fora: compensa nos volumes e fica com o ganho novo', async () => {
+  const E = (x) => `/ch/08/${x}`, g = '/headamp/08/gain', nivel = (e) => p.paraDb(sim.estado.get(e))
+  await espera(500); porFora(E('dyn/on'), 1); porFora(E('dyn/thr'), 0.5); porFora(E('mix/06/level'), 0); await espera(100)
+  const volumes = [E('mix/fader'), ...[1, 2, 3, 4, 5, 7, 10].map((n) => E(`mix/${String(n).padStart(2, '0')}/level`))], antes = new Map(sim.estado), db = volumes.map(nivel)
+  porFora(g, (26 + 12) / 72); await ate(() => app.vigia.visao().ganhos.length === 1, 2000)
+  const r = await api('mac/compensarGanhos', { canais: [8] }); assert.equal(r.codigo, 200, r.erro)
+  await ate(() => !app.vigia.visao().ganhos.length, 5000, 'compensar')
+  volumes.forEach((e, i) => assert.ok(Math.abs(nivel(e) - (db[i] - 6)) < 0.2, `${e}: ${db[i]} → ${nivel(e)}`))
+  assert.equal(sim.estado.get(E('mix/06/level')), 0, 'fechado continua fechado')
+  assert.ok(perto(sim.estado.get(E('dyn/thr')), 0.6), 'o compressor acompanha'); assert.ok(perto(sim.estado.get(g), 38 / 72))
+  assert.match(anotado().at(-1), /^Mac: Baixo: ganho mantido em 26 dB, com os volumes abaixados em 6 dB$/)
+  await espera(500); for (const e of [g, ...volumes, E('dyn/on'), E('dyn/thr'), E('mix/06/level')]) porFora(e, e === E('mix/06/level') ? 0.375 : antes.get(e))
+  await espera(400); await api('mac/aceitarGanhos', { canais: [8] })
+})
+test('ganho de canal em par mudou e voltou por fora: nenhum aviso falso', async () => {
+  const antes = sim.estado.get('/headamp/05/gain'), par = (v) => { porFora('/headamp/05/gain', v); porFora('/headamp/06/gain', v) }
+  par(antes + 4 / 72); await ate(() => app.vigia.visao().ganhos.length === 1, 2000)
+  assert.equal(app.vigia.visao().ganhos[0].dif, '4')
+  par(antes); await espera(300); assert.deepEqual(app.vigia.visao().ganhos, [])
+})
 test('cena carregada por fora vira uma linha só', async () => {
   const mexidos = Array.from({ length: 16 }, (_, i) => `/ch/${String(i + 1).padStart(2, '0')}/mix/02/level`), antes = mexidos.map((e) => sim.estado.get(e)), n = app.historico.linhas.length
   mexidos.forEach((e) => porFora(e, 0.7))
@@ -80,9 +100,9 @@ test('cena carregada por fora vira uma linha só', async () => {
   assert.match(anotado().at(-1), /^Por fora: 1\d ajustes mudaram de uma vez$/)
   mexidos.forEach((e, i) => porFora(e, antes[i])); await espera(400)
 })
-test('avisa enquanto o M-AIR Edit está aberto', async () => {
-  outro = true; await ate(() => app.vigia.visao().aberto, 1000)
-  outro = false; await ate(() => !app.vigia.visao().aberto, 1000)
+test('anota quando o M-AIR Edit abre e fecha', async () => {
+  outro = true; await ate(() => app.vigia.aberto, 1000)
+  outro = false; await ate(() => !app.vigia.aberto, 1000)
   assert.deepEqual(anotado().slice(-2), ['M-AIR Edit: abriu neste Mac', 'M-AIR Edit: fechou'])
 })
 test('cópia: compara, devolve só o grupo marcado e desfaz', async () => {

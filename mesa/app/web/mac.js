@@ -283,6 +283,7 @@ function avisoDoGanho(v) {
   const texto = um ? `O ganho de ${g[0].nome} mudou fora do Stryx Mesa: ${g[0].de} → ${g[0].para} dB. Ficou ${g[0].dif} dB mais ${g[0].subiu ? 'alto' : 'baixo'} pra todo mundo.`
     : `O ganho de ${g.length} canais mudou fora do Stryx Mesa: ${g.slice(0, 4).map((x) => `${x.nome} (${x.de} → ${x.para} dB)`).join(', ')}${g.length > 4 ? '…' : ''}.`
   return [el('div', { class: 'faixa pedido', role: 'alert' }, el('span', {}, texto), el('div', { class: 'linha' },
+    el('button', { class: 'btn pequeno principal', type: 'button', disabled: !v.pronta || !v.rede, title: 'O ganho fica como está agora, e o PA e os retornos voltam a soar como antes.', onclick: () => fazer('compensarGanhos', { canais }) }, 'Compensar nos volumes'),
     el('button', { class: 'btn pequeno', type: 'button', disabled: !v.pronta || !v.rede, onclick: () => fazer('devolverGanhos', { canais }, um ? `Ganho de ${g[0].nome} de volta em ${g[0].de} dB.` : 'Ganhos de volta.') }, um ? `Voltar pra ${g[0].de} dB` : 'Voltar todos'),
     el('button', { class: 'btn pequeno', type: 'button', onclick: () => fazer('aceitarGanhos', { canais }) }, 'Foi de propósito')))]
 }
@@ -298,7 +299,6 @@ function montar() {
     noAr && !v.lidaEm && !v.lendo && 'Ainda não achei a mesa na rede. Ligue ela no mesmo roteador deste Mac, ou entre por um minuto no Wi-Fi da própria mesa (MR18-…).',
     noAr && v.lendo && !v.lidaEm && 'Lendo a mesa…',
     noAr && v.lidaEm && !v.rede && `A mesa saiu da rede. Tudo continua funcionando pela USB, com a leitura das ${hora(v.lidaEm)}. Se alguém mexer pelo M-AIR Edit, leia de novo.`,
-    noAr && v.vigia.aberto && 'O M-AIR Edit está aberto. Feche antes de regular ou tocar: os dois juntos bagunçam os canais em par, e o que muda lá não é compensado aqui.',
     recado, ...(v.recados || []),
   ].filter(Boolean)
 

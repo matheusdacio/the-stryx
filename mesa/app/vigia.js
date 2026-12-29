@@ -1,11 +1,14 @@
 // Mudança feita fora do Stryx Mesa: anota tudo, e avisa na hora quando é o
-// ganho, porque ele muda o volume de todo mundo de uma vez. Também avisa
-// quando o M-AIR Edit está aberto neste Mac
+// ganho, porque ele muda o volume de todo mundo de uma vez. Dá pra voltar o
+// ganho ou compensar nos volumes. O M-AIR Edit pode ficar aberto; só anota quando abre
+// e fecha, pra ajudar a entender o histórico
 import { EventEmitter } from 'node:events'
+import { paraDb, paraNivel } from './protocolo.js'
 import { bruto, real } from './regulagem.js'
 
 const POR_FORA = 'Por fora'
 const IMPORTA_DB = 1
+const virgula = (x) => String(Math.round(x * 10) / 10).replace('.', ',')
 const ganhoDe = (canal) => `/headamp/${String(canal).padStart(2, '0')}/gain`
 
 export class Vigia extends EventEmitter {
@@ -20,7 +23,6 @@ export class Vigia extends EventEmitter {
       if (a === this.aberto) return
       this.aberto = a
       historico.registrar('M-AIR Edit', a ? 'abriu neste Mac' : 'fechou')
-      this.emit('mudou')
     }
     olhar()
     this.relogio = setInterval(olhar, aCadaMs)
@@ -50,14 +52,40 @@ export class Vigia extends EventEmitter {
     const lista = canais.filter((c) => this.ganhos.has(c)).map((c) => [c, this.ganhos.get(c).de])
     const falta = await this.mesa.aplicar(lista.map(([c, db]) => [ganhoDe(c), bruto(ganhoDe(c), db)]))
     if (falta.length) throw new Error('A mesa não aceitou o ganho. Tente de novo.')
-    for (const [c, db] of lista) this.historico.registrar('Mac', `${this.descrever(ganhoDe(c)).nome}: voltou pra ${String(Math.round(db * 10) / 10).replace('.', ',')} dB`)
+    for (const [c, db] of lista) this.historico.registrar('Mac', `${this.descrever(ganhoDe(c)).nome}: voltou pra ${virgula(db)} dB`)
     this.esquecer(canais)
   }
 
+  // Fica com o ganho novo e tira a diferença dos volumes, como a passagem de
+  // som faz. Devolve onde não coube: fader não passa de +10
+  async compensar(canais) {
+    const lista = canais.filter((c) => this.ganhos.has(c)), naoCoube = []
+    for (const c of lista) {
+      const E = (x) => `/ch/${String(c).padStart(2, '0')}/${x}`, delta = this.ganhos.get(c).para - this.ganhos.get(c).de
+      const volumes = [E('mix/fader'), ...Array.from({ length: 10 }, (_, i) => E(`mix/${String(i + 1).padStart(2, '0')}/level`))]
+      const limites = [['gate/on', 'gate/thr'], ['dyn/on', 'dyn/thr']].map((p) => p.map(E))
+      const antes = await this.mesa.conhecer([...volumes, ...limites.flat()])
+      const pares = volumes.filter((e) => antes.get(e) > 0).map((e) => {
+        const quer = paraDb(antes.get(e)) - delta
+        if (quer > 10.3) naoCoube.push(this.descrever(e)?.nome || e)
+        return [e, paraNivel(quer)]
+      })
+      for (const [liga, thr] of limites) if (antes.get(liga)) pares.push([thr, bruto(thr, Math.max(thr.includes('gate') ? -80 : -60, Math.min(0, real(thr, antes.get(thr)) + delta)))])
+      const falta = await this.mesa.aplicar(pares)
+      if (falta.length) {
+        await this.mesa.aplicar(pares.map(([e]) => [e, antes.get(e)]))
+        throw new Error('A mesa não aceitou tudo, então devolvi os volumes como estavam. Tente de novo.')
+      }
+      const nome = this.descrever(ganhoDe(c)).nome.replace(', ganho', '')
+      this.historico.registrar('Mac', `${nome}: ganho mantido em ${virgula(this.ganhos.get(c).para)} dB, com os volumes ${delta > 0 ? 'abaixados' : 'aumentados'} em ${virgula(Math.abs(delta))} dB`)
+      this.esquecer([c])
+    }
+    return naoCoube
+  }
+
   visao() {
-    const d = (x) => String(Math.round(x * 10) / 10).replace('.', ',')
+    const d = virgula
     return {
-      aberto: this.aberto,
       ganhos: [...this.ganhos].filter(([c]) => this.subiu(c)).map(([canal, g]) => ({
         canal, nome: this.descrever(ganhoDe(canal)).nome.replace(', ganho', ''), de: d(g.de), para: d(g.para), dif: d(Math.abs(g.para - g.de)), subiu: g.para > g.de,
       })),

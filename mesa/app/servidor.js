@@ -258,6 +258,12 @@ export async function iniciar({ porta = 4747, pasta, comandoUsb, alvos, conferir
       cortarApito: ({ saida }) => umDeCadaVez() && caixas.cortarApito([0, ...RETORNOS].includes(saida) ? saida : 0),
       desfazerCaixas: () => umDeCadaVez() && caixas.desfazer(),
       devolverGanhos: ({ canais }) => umDeCadaVez() && vigia.devolver((Array.isArray(canais) ? canais : []).map(numeroDoCanal)).then(() => passagem.zerar()),
+      compensarGanhos: async ({ canais }) => {
+        umDeCadaVez()
+        const naoCoube = await vigia.compensar((Array.isArray(canais) ? canais : []).map(numeroDoCanal))
+        passagem.zerar()
+        if (naoCoube.length) { recados.push(`Alguns volumes já estão no máximo e ficaram mais baixos que antes: ${naoCoube.join(', ')}.`); avisar() }
+      },
       compararCopia: ({ nome }) => umDeCadaVez() && copias.comparar(nome),
       devolverCopia: ({ grupos }) => umDeCadaVez() && copias.devolver(Array.isArray(grupos) ? grupos : []),
       desfazerCopia: () => umDeCadaVez() && copias.desfazer(),

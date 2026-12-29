@@ -190,7 +190,8 @@ export class Mesa extends EventEmitter {
     const antes = this.valores.get(endereco)
     if (antes === v) return
     this.valores.set(endereco, v)
-    if (!igual(endereco, antes, v)) this.emit('porFora', { endereco: p, antes, v })
+    // Em par, os dois lados mudam juntos: conta uma vez só
+    if (endereco === p && !igual(endereco, antes, v)) this.emit('porFora', { endereco, antes, v })
     this.emit('mudou')
   }
 
