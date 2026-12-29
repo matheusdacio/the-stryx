@@ -12,6 +12,9 @@ import { blocosDe, musicasDoEvento, nomeDoBloco } from '../../utils/blocos'
 import EnsaioModal from './EnsaioModal'
 import PerformanceMode from './PerformanceMode'
 import SetPlayer from '../SetPlayer'
+import { ehComputador } from '../../utils/device'
+import { levarProShow } from '../../utils/levarProShow'
+import { showToast } from '../../utils/toast'
 
 // Por dia, não por instante — às 22h da véspera a data ao meio-dia (ver
 // EnsaioModal) já daria "Hoje!" num cálculo por diferença de ms
@@ -22,6 +25,25 @@ function relativeLabel(ensaio) {
   if (dias === 1) return 'Amanhã'
   if (dias > 0)  return `em ${dias} dias`
   return `${Math.abs(dias)} dias atrás`
+}
+
+// Só no computador: manda as músicas pro Stryx Mesa, que atende a banda no
+// palco sem internet
+function LevarProShow({ ensaio }) {
+  const [indo, setIndo] = useState(false)
+  const levar = async () => {
+    setIndo(true)
+    try {
+      const { como, musicas } = await levarProShow(ensaio)
+      showToast(como === 'enviado'
+        ? `${musicas} músicas no Stryx Mesa. Já dá pra ir sem internet.`
+        : 'O Stryx Mesa não respondeu, então baixei o arquivo do show. Abra ele por lá, na aba Show.')
+    } catch {
+      showToast('Não deu pra juntar as músicas agora. Confere a internet e tenta de novo.')
+    }
+    setIndo(false)
+  }
+  return <button className="btn-secondary" onClick={levar} disabled={indo}>{indo ? 'Levando…' : '🎒 Levar pro show'}</button>
 }
 
 // Marcar o que foi ensaiado só faz sentido do dia do evento em diante.
@@ -419,6 +441,7 @@ function EnsaioRow({ ensaio, onEdit, onCopy, onRemove, onTogglePauta, onPerform,
                 🎤 Modo palco
               </button>
             )}
+            {hasSetlist && ehComputador && !passado && <LevarProShow ensaio={ensaio} />}
             {hasSetlist && (
               <button className="btn-secondary" onClick={() => setTocando(!tocando)}>
                 {tocando ? '■ Parar' : '▶ Tocar as músicas'}

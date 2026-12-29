@@ -13,6 +13,12 @@ A versão exibida no app vem de `src/version.js` (mantenha em sincronia com o `p
 
 ---
 
+## [1.44.0] — 2026-12-29
+- **Modo palco junto pra banda toda**: quem pode trocar passa de música e a tela de todo mundo acompanha. De início todos podem; na lista de músicas dá pra escolher quem. Escolher pela lista ou arrastar a tela é só pra olhar, sem mexer em ninguém, com um botão pra levar todos pra ela. Ao avançar, as observações da música anterior ficam à vista enquanto ela termina
+- **🎒 Levar pro show**: no computador, manda as músicas do evento (com tom, BPM, observações e cifra) pro Stryx Mesa, que atende a banda no palco sem internet: músicas, retorno, Falar e click numa tela só. O modo palco ganha o atalho pra essa tela
+- **Domínio na hora**: dá pra ver e mudar o seu domínio da música no player e no modo palco
+- **Sugestão mais completa**: tom, BPM, duração e link do YouTube editáveis direto na sugestão; nome, artista e link do YouTube passam a ser obrigatórios na sugestão e no setlist
+
 ## [1.43.0] — 2026-09-14
 - **Editar a própria sugestão**: quem sugeriu (ou o admin) ganha um botão ✏️ Editar no detalhe da sugestão em aberto, pra corrigir título, artista, link do YouTube e o motivo. Opiniões, dificuldade e observações ficam intactas; a checagem de duplicata vale igual à de sugestão nova
 

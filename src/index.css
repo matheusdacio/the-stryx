@@ -570,6 +570,38 @@ button { font-family: inherit; }
   background: rgba(99, 102, 241, 0.18); border: 1px solid var(--accent);
   color: #a5b4fc; cursor: pointer; white-space: nowrap;
 }
+.perf-quem { border: 1px solid var(--border); border-radius: var(--radius); padding: 12px; display: grid; gap: 10px; color: var(--text); }
+.perf-quem label { display: flex; align-items: center; gap: 10px; min-height: 32px; }
+/* Todos juntos × Só eu (olhando outra) */
+.perf-sync {
+  font-size: 0.78rem; font-weight: 700; padding: 5px 10px; border-radius: 999px;
+  background: transparent; cursor: pointer; white-space: nowrap;
+}
+.perf-sync.on { border: 1px solid rgba(16, 185, 129, 0.5); color: var(--green); }
+.perf-sync.solo { border: 1px solid var(--yellow); color: var(--yellow); background: rgba(245, 158, 11, 0.1); }
+/* Atalho pro palco servido pelo Mac (Stryx Mesa), e levar todos pra uma música */
+.perf-show {
+  align-self: center; font-size: 0.85rem; padding: 8px 14px; border-radius: var(--radius); text-align: center;
+  border: 1px solid var(--border); color: var(--text); text-decoration: none; background: var(--surface); cursor: pointer;
+}
+/* Final da música anterior, enquanto a banda ainda termina ela */
+.perf-fim-anterior {
+  width: 100%; max-width: 640px; margin: 0 auto 6px; text-align: left;
+  border: 1px solid var(--yellow); border-radius: var(--radius);
+  background: rgba(245, 158, 11, 0.1); padding: 10px 14px;
+}
+.perf-fim-anterior-topo {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  font-size: 0.8rem; font-weight: 700; letter-spacing: 1px; text-transform: uppercase;
+  color: var(--yellow);
+}
+.perf-fim-anterior-topo button {
+  background: none; border: none; color: var(--yellow); font-size: 1rem; cursor: pointer; padding: 2px 6px;
+}
+.perf-fim-anterior-notas {
+  margin-top: 4px; white-space: pre-wrap; line-height: 1.4;
+  font-size: clamp(1.05rem, 3.2vw, 1.35rem); color: var(--text);
+}
 .perf-lista-overlay {
   position: fixed; inset: 0; z-index: 30;
   background: rgba(5, 5, 8, 0.92); backdrop-filter: blur(4px);
@@ -586,7 +618,13 @@ button { font-family: inherit; }
 .perf-lista-item.active { border-color: var(--red); color: var(--red); font-weight: 700; }
 .perf-lista-pos { color: var(--text-muted); font-weight: 700; min-width: 22px; }
 .perf-lista-bloco { list-style: none; font-size: 0.78rem; font-weight: 700; letter-spacing: 0.6px; text-transform: uppercase; color: var(--text-muted); margin: 10px 0 2px; }
-.perf-event-name { font-size: 0.85rem; color: var(--text-muted); }
+.perf-event-name {
+  font-size: 0.85rem; color: var(--text-muted);
+  /* Com o Ao vivo (e o ouvido) no topo, o nome do evento cede espaço em
+     vez de quebrar em várias linhas no celular */
+  flex: 1; min-width: 0; text-align: center;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
 .perf-close {
   font-size: 1.1rem; padding: 6px 14px; border-radius: var(--radius);
   background: transparent; border: 1px solid var(--border);
@@ -658,6 +696,7 @@ button { font-family: inherit; }
   .perf-nav-btn { padding: 10px; }
   .perf-title { font-size: clamp(1.6rem, 9vh, 3rem); }
   .perf-tom { font-size: clamp(1.1rem, 6vh, 1.8rem); }
+  .perf-show { display: none; }
   .perf-notes {
     display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
     overflow: hidden;
