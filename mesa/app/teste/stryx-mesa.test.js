@@ -41,7 +41,7 @@ before(async () => {
   som = new SomFalso(sim)
   pasta = mkdtempSync(join(tmpdir(), 'stryx-'))
   app = await iniciar({
-    porta: 0, pasta, conferirMs: 120, som, click: clickFalso(doClick),
+    porta: 0, pasta, conferirMs: 120, calma: { porVez: 24, pausaMs: 0 }, som, click: clickFalso(doClick),
     tempos: { trechoSeg: 0.3, assentarMs: 20, ruidoSeg: 4, show: { comecouMs: 60, tocouMs: 300, parouMs: 200, respiroMs: 100, juntoMs: 300 } }, alvos: [{ host: '127.0.0.1', porta: sim.porta }],
     comandoUsb: [process.execPath, fileURLToPath(new URL('./ponte-falsa.js', import.meta.url)), String(usb.address().port)],
   })
@@ -154,6 +154,38 @@ test('Falar: vários ao mesmo tempo, cada um devolve só o seu', async () => {
   assert.equal(app.mesa.falas.size, 1); await api('mac/desligarFala', { id: T2 })
   await ate(() => [...antes].every(([e, v]) => perto(sim.estado.get(e), v)), 2000, 'devolver os dois')
   assert.equal(existsSync(join(pasta, 'fala-em-aberto.json')), false); await api('sair', {}, T4)
+})
+test('Falar com a mesa lenta: aplicou atrasado, e mesmo assim devolve tudo', async () => {
+  const antes = new Map(sim.estado), naHora = sim.usb, atrasadas = [], avisos = []
+  const anotar = (a) => avisos.push(a)
+  app.mesa.on('aviso', anotar)
+  sim.usb = (l) => atrasadas.push(l)
+  await api('falar', { ligado: true })
+  for (let i = 0; i < 20 && !avisos.length; i++) { await espera(300); await api('falar', { ligado: true, seguir: true }) }
+  assert.ok(avisos.length, 'desistiu e avisou')
+  sim.usb = naHora
+  atrasadas.forEach((l) => sim.usb(l))
+  assert.ok(perto(sim.estado.get('/ch/13/mix/05/level'), 0.5), 'aplicou depois')
+  await api('falar', { ligado: false })
+  await ate(() => [...antes].every(([e, v]) => perto(sim.estado.get(e), v)), 3000, 'devolver tudo')
+  app.mesa.off('aviso', anotar)
+})
+test('ler a mesa toda não atrapalha quem está mexendo', async () => {
+  const rapida = app.mesa.calma
+  app.mesa.calma = { porVez: 3, pausaMs: 40 }
+  await espera(700)
+  let n = sim.recebidos.length
+  app.mesa.ler()
+  await espera(500)
+  const lendo = sim.recebidos.length - n
+  assert.ok(lendo > 6 && lendo < 50, `${lendo} perguntas em meio segundo`)
+  const v = app.mesa.valores.get('/ch/01/mix/01/level')
+  app.mesa.gravar('/ch/01/mix/01/level', v)
+  await espera(80); n = sim.recebidos.length
+  await espera(350)
+  assert.ok(sim.recebidos.length - n < 12, `${sim.recebidos.length - n} perguntas enquanto alguém mexe`)
+  app.mesa.calma = rapida
+  await app.mesa.lendo
 })
 test('celular caiu falando: solta sozinho', async () => {
   const f = sim.estado.get('/ch/13/mix/fader')

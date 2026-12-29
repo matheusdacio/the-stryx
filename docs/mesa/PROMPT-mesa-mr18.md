@@ -160,6 +160,8 @@ Todo teste com som começa com o fone fora do ouvido.
   - fecha o fader do canal no PA e abre a voz nos retornos, no nível combinado. Os envios estão antes do fader, então os retornos continuam ouvindo. Não usar o mudo do canal: ele cala os retornos também;
   - ao desligar, devolve fader e envios exatos de antes. Se o celular cair, travar ou bloquear a tela, desliga sozinho em 2 segundos, e só religa com outro toque;
   - quantos quiserem ao mesmo tempo, cada um com o próprio microfone (mudado em 29/12, a pedido dele; antes era um por vez). As telas mostram quem está falando;
+  - ao desligar, volta tudo que o Falar mexeu, mesmo que pareça igual: a mesa ocupada aplica atrasado (visto em 29/12);
+  - ler a mesa toda é devagar de propósito, 3 perguntas a cada 40 ms, e para enquanto alguém mexe. Com 6 já houve atraso, com 12 ou mais ela para de responder.
   - aceita pedal Bluetooth ou USB ligado ao Mac, para quem está com as mãos ocupadas.
 
 ### Dados

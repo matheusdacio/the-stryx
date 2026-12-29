@@ -47,9 +47,9 @@ const meuIp = () => {
   return (privado.find(({ nome }) => nome.startsWith('en')) || privado[0] || ips[0])?.ip || null
 }
 
-export async function iniciar({ porta = 4747, pasta, comandoUsb, alvos, conferirMs, desenharQr, som, tempos, click: abrirOClick }) {
+export async function iniciar({ porta = 4747, pasta, comandoUsb, alvos, conferirMs, calma, desenharQr, som, tempos, click: abrirOClick }) {
   mkdirSync(pasta, { recursive: true })
-  const mesa = new Mesa({ usb: new Usb(comandoUsb), pasta, alvos, conferirMs })
+  const mesa = new Mesa({ usb: new Usb(comandoUsb), pasta, alvos, conferirMs, calma })
   const banda = new Banda(pasta, mesa)
   const passagem = new Passagem({ mesa, som, ...tempos })
   const caixas = new Caixas({ mesa, som, ...tempos })
