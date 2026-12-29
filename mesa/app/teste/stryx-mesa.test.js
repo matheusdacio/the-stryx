@@ -145,6 +145,16 @@ test('celular caiu falando: solta sozinho', async () => {
   await ate(() => perto(sim.estado.get('/ch/13/mix/fader'), f), 3500, 'soltar sozinho')
   assert.ok(Date.now() - t > 1200)
 })
+test('Falar ligado continua com o aviso do celular, e o Mac desliga sem ele religar', async () => {
+  const f = sim.estado.get('/ch/13/mix/fader')
+  assert.equal((await api('falar', { ligado: true, seguir: true })).codigo, 409, 'só um toque liga')
+  await api('falar', { ligado: true })
+  for (let i = 0; i < 6; i++) { await espera(500); assert.equal((await api('falar', { ligado: true, seguir: true })).codigo, 200) }
+  assert.equal(sim.estado.get('/ch/13/mix/fader'), 0, 'passou de 2s e segue ligado')
+  assert.equal((await api('mac/desligarFala')).codigo, 200)
+  assert.equal((await api('falar', { ligado: true, seguir: true })).codigo, 409)
+  await ate(() => perto(sim.estado.get('/ch/13/mix/fader'), f), 2000, 'voltar pro PA')
+})
 test('ajuste feito durante a fala vale quando solta', async () => {
   await api('falar', { ligado: true })
   await api('ajuste', { fonte: 'ch13', v: 0.3 })

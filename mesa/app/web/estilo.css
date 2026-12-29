@@ -60,10 +60,12 @@ button:disabled { opacity: 0.4; cursor: default; }
 }
 .falar {
   display: block; width: 100%; max-width: 532px; margin: 0 auto; min-height: 72px; border-radius: 16px; border: 2px solid var(--red);
-  background: var(--surface); font-size: 1.15rem; font-weight: 800; touch-action: none;
+  background: var(--surface); font-size: 1.15rem; font-weight: 800; touch-action: manipulation;
   user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
 }
-.falar.falando { background: var(--red-dark); }
+.falar.falando { background: var(--red); border-color: #fff; color: #fff; animation: no-ar 1.2s ease-in-out infinite alternate; }
+@keyframes no-ar { to { background: var(--red-dark); } }
+@media (prefers-reduced-motion: reduce) { .falar.falando { animation: none; } }
 
 /* ── Mac ── */
 .mac { max-width: 1080px; margin: 0 auto; padding: 24px; display: grid; gap: 20px; }

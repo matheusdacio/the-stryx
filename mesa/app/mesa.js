@@ -306,7 +306,7 @@ export class Mesa extends EventEmitter {
     return n
   }
 
-  // ── Falar: a voz sai do PA e abre nos retornos enquanto aperta ────
+  // ── Falar: a voz sai do PA e abre nos retornos até desligar ───────
   falar(canal, quem, nivel) {
     if (this.fala) {
       if (this.fala.quem !== quem) return { erro: `${this.fala.nome || 'Outra pessoa'} está falando.` }

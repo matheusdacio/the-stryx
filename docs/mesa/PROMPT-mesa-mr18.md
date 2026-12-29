@@ -156,9 +156,9 @@ Todo teste com som começa com o fone fora do ouvido.
 - **E3-6. Guardar e voltar:** "Salvar meu retorno" e "Usar o do último ensaio".
 - **E3-7. Gravação:** arrastando, no máximo 20 ajustes por segundo, mais um ao soltar. A mesa aplicou 61 em 0,67 s.
 
-- **E3-8. Botão "Falar"** para cada vocalista, na tela do próprio retorno (pedido do Cristiano em 28/12). Vale enquanto estiver apertado:
+- **E3-8. Botão "Falar"** para cada vocalista, na tela do próprio retorno (pedido do Cristiano em 28/12). Um toque liga, outro desliga (mudado em 29/12, a pedido dele; antes era segurar):
   - fecha o fader do canal no PA e abre a voz nos retornos, no nível combinado. Os envios estão antes do fader, então os retornos continuam ouvindo. Não usar o mudo do canal: ele cala os retornos também;
-  - ao soltar, devolve fader e envios exatos de antes. Se o celular cair ou travar, solta sozinho em 2 segundos;
+  - ao desligar, devolve fader e envios exatos de antes. Se o celular cair, travar ou bloquear a tela, desliga sozinho em 2 segundos, e só religa com outro toque;
   - uma pessoa por vez. As telas mostram quem está falando;
   - aceita pedal Bluetooth ou USB ligado ao Mac, para quem está com as mãos ocupadas.
 

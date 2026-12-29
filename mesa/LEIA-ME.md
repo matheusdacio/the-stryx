@@ -17,7 +17,7 @@ Na mesa, em Setup > Audio/MIDI, `USB Rx`, `USB Tx` e `USB/OSC` precisam estar ma
 
 - Cada um aponta a câmera para o QR code, escolhe o nome, e você libera no Mac. Só na primeira vez.
 - Arraste o fader para mudar. Encostar o dedo não muda nada.
-- **Falar** vale enquanto aperta: a voz sai do PA e abre nos retornos. Se o celular cair, solta sozinho em 2 segundos.
+- **Falar** liga com um toque e desliga com outro. Ligado, a voz sai do PA e abre nos retornos. Se o celular bloquear a tela ou perder o Wi-Fi, desliga sozinho em 2 segundos. No Mac também dá para desligar.
 - O limite vale para subir. O que já estava mais alto continua como estava.
 
 ## Passagem de som

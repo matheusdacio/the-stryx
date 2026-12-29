@@ -105,21 +105,22 @@ function criarFader(fonte) {
   }
 }
 
-// ── Falar: vale enquanto o dedo está no botão ────────────────────────
+// ── Falar: um toque liga, outro desliga ──────────────────────────────
+// Enquanto está ligado, o celular avisa o Mac a cada meio segundo. Se ele
+// bloquear, sair da página ou perder o Wi-Fi, desliga sozinho
 let pulso = null
-const botaoFalar = el('button', { class: 'falar', type: 'button' }, 'Segure pra falar com a banda')
-async function comecarAFalar(e) {
-  e?.preventDefault()
+const botaoFalar = el('button', { class: 'falar', type: 'button', 'aria-pressed': 'false', onclick: () => (pulso ? pararDeFalar() : comecarAFalar()) })
+async function comecarAFalar() {
   if (pulso || !noAr || !visao?.pronta) return
-  if (e?.pointerId !== undefined) botaoFalar.setPointerCapture(e.pointerId)
-  const bater = async () => {
-    const r = await api('falar', { ligado: true })
+  const bater = async (seguir) => {
+    const r = await api('falar', { ligado: true, seguir })
     if (r.erro && pulso) { pararDeFalar(); avisar(r.erro) }
   }
-  pulso = setInterval(bater, 500)
+  recado = null
+  pulso = setInterval(() => bater(true), 500)
   desenhar()
-  await bater()
-  if (!pulso) api('falar', { ligado: false }) // soltou antes de a mesa abrir
+  await bater(false)
+  if (!pulso) api('falar', { ligado: false }) // desligou antes de a mesa abrir
 }
 function pararDeFalar() {
   if (!pulso) return
@@ -128,11 +129,6 @@ function pararDeFalar() {
   api('falar', { ligado: false })
   desenhar()
 }
-botaoFalar.addEventListener('pointerdown', comecarAFalar)
-for (const fim of ['pointerup', 'pointercancel', 'lostpointercapture', 'blur']) botaoFalar.addEventListener(fim, pararDeFalar)
-botaoFalar.addEventListener('contextmenu', (e) => e.preventDefault())
-botaoFalar.addEventListener('keydown', (e) => { if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) comecarAFalar(e) })
-botaoFalar.addEventListener('keyup', pararDeFalar)
 document.addEventListener('visibilitychange', () => { if (document.hidden) pararDeFalar() })
 window.addEventListener('pagehide', pararDeFalar)
 
@@ -189,7 +185,8 @@ function desenhar() {
   usar.disabled = !visao.salvo
   rodape.hidden = !visao.podeFalar
   botaoFalar.classList.toggle('falando', Boolean(pulso))
-  botaoFalar.textContent = pulso ? 'Falando… solte pra voltar' : 'Segure pra falar com a banda'
+  botaoFalar.setAttribute('aria-pressed', String(Boolean(pulso)))
+  botaoFalar.textContent = pulso ? 'Fora do PA. Toque pra voltar' : 'Falar com a banda'
   botaoFalar.disabled = !pulso && (!noAr || !visao.pronta || Boolean(fala))
 
   const fontes = [...visao.fontes].sort((a, b) => Number(b.eu) - Number(a.eu))

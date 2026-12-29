@@ -80,8 +80,10 @@ export async function iniciar({ porta = 4747, pasta, comandoUsb, alvos, conferir
       ? { ok: true } : { erro: 'Não consegui pedir esse retorno.' }),
     ajuste: (token, { fonte, v }, a) => (Number.isFinite(v) && banda.ajustar(a.retorno, fonte, v)
       ? { ok: true } : { erro: mesa.motivo || 'Ajuste inválido.' }),
-    falar: (token, { ligado }, a) => {
+    falar: (token, { ligado, seguir }, a) => {
       if (!ligado) return { ok: mesa.soltar(token) }
+      // Desligou por outro motivo (Mac, Wi-Fi ruim): não religa sem um toque
+      if (seguir && mesa.fala?.quem !== token) return { erro: 'O Falar desligou. Toque de novo se ainda quiser falar.' }
       const voz = banda.canalDeVoz(a.retorno)
       return voz ? mesa.falar(voz, token, banda.dados.nivelDaFala) : { erro: 'Você ainda não tem um canal de voz.' }
     },
@@ -116,6 +118,7 @@ export async function iniciar({ porta = 4747, pasta, comandoUsb, alvos, conferir
     },
     ler: async () => (mesa.naRede && await mesa.ler() ? { ok: true } : { erro: 'Não achei a mesa na rede.' }),
     comeco: () => (mesa.pronta ? { ok: true, n: mesa.voltarAoComeco() } : { erro: mesa.motivo }),
+    desligarFala: () => ({ ok: mesa.soltar() }),
     devolver: () => ({ ok: mesa.devolverEmAberto() }),
     // Demoram: respondem na hora e o andamento vai pela tela
     ...Object.fromEntries(Object.entries({
