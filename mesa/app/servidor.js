@@ -13,6 +13,7 @@ import { Banda } from './banda.js'
 import { Caixas } from './caixas.js'
 import { Click } from './click.js'
 import { Copias } from './copias.js'
+import { Fita } from './fita.js'
 import { Historico } from './historico.js'
 import { Mesa } from './mesa.js'
 import { nomeador } from './nomes.js'
@@ -66,6 +67,7 @@ export async function iniciar({ porta = 4747, pasta, comandoUsb, alvos, conferir
   const caixas = new Caixas({ mesa, som, ...tempos })
   const show = new Show({ pasta, mesa, tempos: tempos?.show })
   const click = new Click({ mesa, pasta, abrir: abrirOClick })
+  const fita = new Fita({ mesa, som, pasta, musica: () => show.atual?.titulo })
   mesa.assinarMedidor(1)
   show.on('musica', () => click.musica(show.atual?.bpm))
   click.musica(show.atual?.bpm)
@@ -94,8 +96,8 @@ export async function iniciar({ porta = 4747, pasta, comandoUsb, alvos, conferir
     return v.ligado ? { ...v, v: mesa.alvos.get(e) ?? mesa.valores.get(e) ?? 0, max: Math.max(banda.teto(a.retorno), 0.75) } : v
   }
   const visao = (o) => (o.mac
-    ? { ...banda.visaoDoMac(conectados()), qr: endereco(), recados: recados.slice(-5), passagem: passagem.visao(), caixas: caixas.visao(), copias: copias.visao(), vigia: vigia.visao(), historico: historico.versao, show: { ...showPara(null), limiar: show.dados.limiar, avisar: show.dados.avisar, nivel: Math.round(show.nivel ?? -90) }, click: { ...click.visao(null), ouvindo: [...new Set(click.ligados.values())].map((r) => banda.nomeDoRetorno(r)) } }
-    : { programa: PROGRAMA, ...banda.visaoDoCelular(o.token), show: showPara(o.token), click: clickPara(o.token) })
+    ? { ...banda.visaoDoMac(conectados()), qr: endereco(), recados: recados.slice(-5), passagem: passagem.visao(), caixas: caixas.visao(), copias: copias.visao(), fita: fita.visao(), vigia: vigia.visao(), historico: historico.versao, show: { ...showPara(null), limiar: show.dados.limiar, avisar: show.dados.avisar, nivel: Math.round(show.nivel ?? -90) }, click: { ...click.visao(null), ouvindo: [...new Set(click.ligados.values())].map((r) => banda.nomeDoRetorno(r)) } }
+    : { programa: PROGRAMA, ...banda.visaoDoCelular(o.token), fita: fita.semMicrofones ? 'tocando' : fita.fase === 'gravando' ? 'gravando' : null, show: showPara(o.token), click: clickPara(o.token) })
   let espera = null
   const avisar = () => {
     espera ||= setTimeout(() => {
@@ -107,8 +109,9 @@ export async function iniciar({ porta = 4747, pasta, comandoUsb, alvos, conferir
   passagem.on('mudou', avisar)
   show.on('mudou', avisar)
   click.on('mudou', avisar)
-  for (const x of [caixas, copias, vigia, historico]) x.on('mudou', avisar)
+  for (const x of [caixas, copias, vigia, historico, fita]) x.on('mudou', avisar)
   passagem.on('feito', ({ canal, texto, ganho }) => { historico.registrar('Mac', texto); if (ganho) vigia.esquecer([canal]) })
+  fita.on('feito', ({ texto }) => historico.registrar('Mac', texto))
   caixas.on('feito', ({ texto }) => historico.registrar('Mac', texto))
   copias.on('feito', ({ texto, canais }) => {
     historico.registrar('Mac', texto)
@@ -130,6 +133,7 @@ export async function iniciar({ porta = 4747, pasta, comandoUsb, alvos, conferir
       ? { ok: true } : { erro: 'Não consegui pedir esse retorno.' }),
     ajuste: (token, { fonte, v }, a) => {
       const e = fonte === 'volume' ? volume(a.retorno) : FONTES.some((f) => f.id === fonte) ? mesa.principal(envio(fonte, a.retorno)) : null
+      if (e && mesa.emprestado(e)) return { erro: 'Este volume volta quando a gravação parar.' }
       const antes = e && nivelDe(e)
       if (!e || !Number.isFinite(v) || !banda.ajustar(a.retorno, fonte, v)) return { erro: mesa.motivo || 'Ajuste inválido.' }
       const d = descrever(e)
@@ -138,6 +142,7 @@ export async function iniciar({ porta = 4747, pasta, comandoUsb, alvos, conferir
     },
     falar: (token, { ligado, seguir }, a) => {
       if (!ligado) return { ok: mesa.soltar(token) }
+      if (fita.semMicrofones) return { erro: 'Os microfones estão desligados enquanto a gravação toca.' }
       // Desligou por outro motivo (Mac, Wi-Fi ruim): não religa sem um toque
       if (seguir && !mesa.falas.has(token)) return { erro: 'O Falar desligou. Toque de novo se ainda quiser falar.' }
       const voz = banda.canalDeVoz(a.retorno)
@@ -180,7 +185,7 @@ export async function iniciar({ porta = 4747, pasta, comandoUsb, alvos, conferir
     return n
   }
   const umDeCadaVez = () => {
-    if ([passagem, caixas, copias].some((x) => x.ocupada)) throw new Error('Espere terminar o que está em andamento.')
+    if ([passagem, caixas, copias, fita].some((x) => x.ocupada)) throw new Error(fita.semMicrofones ? 'Volte aos microfones primeiro.' : 'Espere terminar o que está em andamento.')
     return true
   }
   const trocar = (indice, quem) => {
@@ -248,6 +253,8 @@ export async function iniciar({ porta = 4747, pasta, comandoUsb, alvos, conferir
     devolver: () => ({ ok: mesa.devolverEmAberto() }),
     // Demoram: respondem na hora e o andamento vai pela tela
     ...Object.fromEntries(Object.entries({
+      gravarBanda: () => umDeCadaVez() && fita.gravar(),
+      tocarBanda: ({ id }) => { umDeCadaVez(); click.parar(); return fita.tocar(String(id)) },
       gravarCanal: ({ canal }) => umDeCadaVez() && passagem.comecar(numeroDoCanal(canal)),
       ouvirCanal: ({ qual }) => umDeCadaVez() && passagem.ouvir(qual === 'depois' ? 'depois' : 'antes'),
       aplicarCanal: ({ quais }) => umDeCadaVez() && passagem.aplicar(Array.isArray(quais) ? quais : []),
@@ -272,6 +279,11 @@ export async function iniciar({ porta = 4747, pasta, comandoUsb, alvos, conferir
       const erro = await Promise.race([falhou, new Promise((ok) => setTimeout(ok, 30))])
       return erro ? { erro } : { ok: true }
     }])),
+    pararGravacao: () => { fita.parar(); return { ok: true } },
+    pausarBanda: async () => { if (fita.fase === 'pausada') await fita.continuar(); else fita.pausar(); return { ok: true } },
+    pularBanda: ({ seg }) => { if (fita.semMicrofones && Number.isFinite(seg)) fita.pular(seg); return { ok: true } },
+    voltarMicrofones: () => { fita.microfones(); return { ok: true } },
+    apagarGravacao: ({ id }) => { fita.apagar(String(id)); return { ok: true } },
     tipoDoCanal: ({ canal, tipo }) => {
       if (!Object.hasOwn(INSTRUMENTOS, tipo)) return { erro: 'Instrumento inválido.' }
       passagem.tipos[numeroDoCanal(canal)] = tipo
@@ -279,7 +291,7 @@ export async function iniciar({ porta = 4747, pasta, comandoUsb, alvos, conferir
     },
     fecharCanal: () => { if (!passagem.ocupada) passagem.zerar(); return { ok: true } },
     volumeDoRuido: ({ passo }) => { caixas.mudarVolume(passo > 0 ? 3 : -3); return { ok: true } },
-    parar: () => { som.parar(); return { ok: true } },
+    parar: () => { if (!fita.ocupada) som.parar(); return { ok: true } },
   }
 
   const responder = (res, codigo, corpo) => {
@@ -358,10 +370,11 @@ export async function iniciar({ porta = 4747, pasta, comandoUsb, alvos, conferir
     if (passagem.ocupada || caixas.ocupada) som.parar()
     click.fechar()
     vigia.fechar()
+    await fita.fechar()
     historico.anotar()
     await mesa.fechar()
   }
-  return { mesa, banda, passagem, caixas, copias, vigia, historico, show, click, servidor, fechar, porta: servidor.address().port }
+  return { mesa, banda, passagem, caixas, copias, vigia, historico, fita, show, click, servidor, fechar, porta: servidor.address().port }
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

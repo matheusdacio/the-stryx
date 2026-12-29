@@ -2,7 +2,7 @@
 // rodar ao lado dos outros testes
 import assert from 'node:assert/strict'
 import dgram from 'node:dgram'
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import process from 'node:process'
@@ -22,7 +22,7 @@ const perto = (a, b, t = 0.002) => a === b || Math.abs(a - b) <= t
 const iguais = (a, b) => [...a].filter(([e, v]) => !perto(b.get(e), v, 0.004)).map(([e, v]) => [e, v, b.get(e)])
 const parada = (x) => ate(() => !x.ocupada, 12000, 'terminar')
 
-let sim, app, pasta, usb, base
+let sim, som, app, pasta, usb, base
 let outro = false // o M-AIR Edit está aberto?
 const T1 = 'a'.repeat(32)
 async function api(caminho, corpo = {}) {
@@ -37,8 +37,9 @@ before(async () => {
   usb.on('message', (m) => { if (m.toString() !== 'oi') sim.usb(m.toString()) })
   await new Promise((ok) => usb.bind(0, '127.0.0.1', ok))
   pasta = mkdtempSync(join(tmpdir(), 'stryx-cuidados-'))
+  som = new SomFalso(sim)
   app = await iniciar({
-    porta: 0, pasta, conferirMs: 120, calma: { porVez: 24, pausaMs: 0 }, som: new SomFalso(sim), click: clickFalso([]), outroAberto: async () => outro,
+    porta: 0, pasta, conferirMs: 120, calma: { porVez: 24, pausaMs: 0 }, som, click: clickFalso([]), outroAberto: async () => outro,
     tempos: { juntarMs: 150, olharMs: 60 }, alvos: [{ host: '127.0.0.1', porta: sim.porta }],
     comandoUsb: [process.execPath, fileURLToPath(new URL('./ponte-falsa.js', import.meta.url)), String(usb.address().port)],
   })
@@ -145,4 +146,65 @@ test('USB: a ponte saiu sem achar a mesa, abre outra e liga', async () => {
   await ate(() => u.ligada, 4000, 'ligar na segunda')
   await u.fechar()
   assert.equal(u.ligada, false)
+})
+
+// ── Gravação da banda ───────────────────────────────────────────────
+const LIGA = Array.from({ length: 16 }, (_, i) => `/ch/${String(i + 1).padStart(2, '0')}/preamp/rtnsw`)
+const DO_PLAYLIST = ['/rtn/4/mix/fader', ...[1, 2, 3, 4, 5, 6].map((r) => `/rtn/4/mix/0${r}/level`)]
+const ligados = (v) => LIGA.every((e) => sim.estado.get(e) === v)
+
+test('gravação: grava sem mexer na mesa, e diz quem estourou e quem ficou sem som', async () => {
+  const antes = new Map(sim.estado), escritas = sim.escritas.length
+  assert.equal((await api('mac/gravarBanda')).codigo, 200)
+  await ate(() => app.fita.t >= 3, 3000, 'gravar')
+  assert.equal((await api('mac/gravarCanal', { canal: 8 })).codigo, 409, 'uma coisa de cada vez')
+  await api('mac/pararGravacao'); await ate(() => app.fita.fase === 'parada', 2000)
+  const v = app.fita.visao()
+  assert.equal(v.erro, null); assert.equal(v.lista.length, 1); assert.deepEqual(v.resumo.estourou, ['Ana']); assert.deepEqual(v.resumo.semSom, ['Violao'])
+  assert.deepEqual(iguais(antes, sim.estado), []); assert.equal(sim.escritas.length, escritas)
+})
+test('gravação: entra no lugar dos microfones, com o Playlist fechado, e devolve tudo', async () => {
+  const antes = new Map(sim.estado), [{ id }] = app.fita.visao().lista
+  porFora('/headamp/08/gain', antes.get('/headamp/08/gain') + 6 / 72); await ate(() => app.vigia.visao().ganhos.length === 1, 2000)
+  await api('mac/aceitarGanhos', { canais: [8] })
+  assert.equal((await api('mac/tocarBanda', { id })).codigo, 200)
+  await ate(() => app.fita.fase === 'tocando', 4000, 'começar')
+  assert.ok(ligados(1), 'todos os canais na gravação'); for (const e of DO_PLAYLIST) assert.equal(sim.estado.get(e), 0, e)
+  // Trim da entrada USB descontado, e o ganho que subiu 6 dB aparece no som
+  const db = (x) => 20 * Math.log10(x), trim = antes.get('/ch/01/preamp/rtntrim') * 36 - 18
+  assert.ok(Math.abs(db(som.fita.volumes[0]) + trim) < 0.1); assert.ok(Math.abs(db(som.fita.volumes[7]) + trim - 6) < 0.1, String(db(som.fita.volumes[7])))
+  assert.equal((await api('falar', { ligado: true })).codigo, 409, 'sem microfone não tem Falar')
+  assert.equal((await api('ajuste', { fonte: 'playlist', v: 0.5 })).codigo, 409)
+  assert.equal((await api('ajuste', { fonte: 'ch12', v: 0.2 })).codigo, 200, 'o retorno se ajusta normalmente')
+  await api('mac/comeco'); await espera(200); assert.ok(ligados(1), 'voltar ao começo não liga os microfones')
+  await api('mac/pausarBanda'); assert.equal(app.fita.fase, 'pausada'); const t = app.fita.t; await espera(80); assert.equal(app.fita.t, t); assert.ok(ligados(1))
+  await api('mac/pausarBanda'); await ate(() => app.fita.fase === 'tocando' && app.fita.t > t, 1000, 'continuar'); assert.equal(som.fita.de, t)
+  await api('mac/pularBanda', { seg: 1 }); assert.deepEqual(som.fita.pulos, ['ir 1'])
+  assert.equal((await api('mac/apagarGravacao', { id })).codigo, 409)
+  await api('mac/voltarMicrofones'); await ate(() => app.fita.fase === 'parada', 4000, 'voltar')
+  assert.ok(ligados(0), 'microfones de volta'); for (const e of DO_PLAYLIST) assert.ok(perto(sim.estado.get(e), antes.get(e)), e)
+  assert.equal(app.fita.erro, null); assert.equal(app.mesa.emAberto, false)
+  await espera(500); porFora('/headamp/08/gain', antes.get('/headamp/08/gain')); await espera(200)
+})
+test('gravação: o som caiu no meio, os microfones voltam sozinhos', async () => {
+  const [{ id }] = app.fita.visao().lista
+  await api('mac/tocarBanda', { id }); await ate(() => app.fita.fase === 'tocando', 4000)
+  som.cair('O som falhou.'); await ate(() => app.fita.fase === 'parada', 4000)
+  assert.ok(ligados(0)); assert.equal(app.fita.erro, 'O som falhou.')
+})
+test('gravação: de outra ordem de canais não toca, e apagar some com o arquivo', async () => {
+  const [{ id }] = app.fita.visao().lista, wav = join(pasta, 'gravacoes', `${id}.wav`)
+  porFora('/ch/02/config/name', 'x'); app.mesa.valores.set('/ch/02/config/name', 'Pandeiro')
+  const r = await api('mac/tocarBanda', { id }); assert.equal(r.codigo, 409); assert.match(r.erro, /o 2 era "Caixa" e agora é "Pandeiro"/)
+  sim.estado.set('/ch/02/config/name', 'Caixa'); app.mesa.valores.set('/ch/02/config/name', 'Caixa')
+  for (const ruim of ['../banda', 'banda-x', '']) assert.equal((await api('mac/apagarGravacao', { id: ruim })).codigo, 409)
+  assert.ok(existsSync(wav)); await api('mac/apagarGravacao', { id }); assert.equal(existsSync(wav), false); assert.equal(app.fita.visao().lista.length, 0)
+})
+test('resposta atrasada da mesa durante um ajuste não vira mudança "por fora"', async () => {
+  const e = '/ch/09/dyn/thr', n = app.historico.linhas.length, naHora = sim.usb, avisos = []; const anotar = (m) => avisos.push(m)
+  await app.mesa.conhecer([e]); app.mesa.on('porFora', anotar)
+  sim.usb = (l) => setTimeout(() => naHora.call(sim, l), 600) // a mesa ocupada demora
+  assert.deepEqual(await app.mesa.aplicar([[e, 0.3]]), []); sim.usb = naHora
+  await espera(900); app.mesa.off('porFora', anotar)
+  assert.deepEqual(avisos, []); assert.equal(app.historico.linhas.length, n)
 })

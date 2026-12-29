@@ -137,6 +137,17 @@ select, input[type='number'] { background: var(--surface2); border: 1px solid va
 .grafico .normal { fill: #4b5563; } .grafico .sobra { fill: var(--yellow); }
 @media (max-width: 760px) { .colunas.passagem { grid-template-columns: 1fr; } }
 
+/* ── Gravação da banda ── */
+.niveis { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px 14px; }
+.nivel { display: grid; gap: 4px; font-size: 0.88rem; }
+.nivel .barra { height: 8px; border-radius: 4px; background: var(--surface2); overflow: hidden; }
+.nivel .barra i { display: block; height: 100%; background: var(--green); }
+.nivel.forte .barra i { background: var(--yellow); } .nivel.estourou .barra i { background: var(--red); }
+.nivel.calado { color: var(--text-muted); }
+.gravacao { display: grid; gap: 8px; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius); }
+.gravacao.atual { border-color: var(--red); }
+.andamento { height: 6px; border-radius: 3px; background: var(--surface2); overflow: hidden; } .andamento i { display: block; height: 100%; background: var(--red); }
+
 /* ── Cópias e histórico ── */
 .grupo summary { display: flex; align-items: center; gap: 10px; cursor: pointer; min-height: 32px; list-style: none; }
 .grupo summary::-webkit-details-marker { display: none; }

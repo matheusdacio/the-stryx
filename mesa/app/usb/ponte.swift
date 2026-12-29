@@ -8,6 +8,11 @@
 //   ponte tocar <canais> <arquivo> [<canalMic> <gravacao>]
 //                    toca um arquivo em canais USB da mesa (ex.: 1,2) e, se
 //                    pedir, grava outro canal ao mesmo tempo
+//   ponte gravarbanda <arquivo>
+//                    grava os 16 canais num WAV, até a entrada fechar
+//   ponte tocarbanda <arquivo> <segundo> <v1,…,v16>
+//                    toca o WAV de volta nos 16 canais, com um volume pra
+//                    cada, em repetição; aceita "ir <segundo>"
 //   ponte click <canais>
 //                    lê "comecar <bpm>" e "parar" e toca o click
 import AVFoundation
@@ -47,6 +52,15 @@ func acharAudio() -> AudioDeviceID? {
     }
 }
 func sair(_ s: String, _ c: Int32) -> Never { print(s); exit(c) }
+func pedirPraOuvir() {
+    if AVCaptureDevice.authorizationStatus(for: .audio) == .notDetermined {
+        print("pedindo")
+        let s = DispatchSemaphore(value: 0)
+        AVCaptureDevice.requestAccess(for: .audio) { _ in s.signal() }
+        _ = s.wait(timeout: .now() + 300)
+    }
+    if AVCaptureDevice.authorizationStatus(for: .audio) != .authorized { sair("negado", 2) }
+}
 
 if CommandLine.arguments.count > 3, ["gravar", "tocar"].contains(CommandLine.arguments[1]) {
     let arg = CommandLine.arguments
@@ -54,13 +68,7 @@ if CommandLine.arguments.count > 3, ["gravar", "tocar"].contains(CommandLine.arg
     let canalMic = gravando ? Int(arg[2])! - 1 : arg.count > 5 ? Int(arg[4])! - 1 : -1
     let destinoDoArquivo = gravando ? arg[4] : arg.count > 5 ? arg[5] : ""
     if canalMic >= 0 {
-        if AVCaptureDevice.authorizationStatus(for: .audio) == .notDetermined {
-            print("pedindo")
-            let s = DispatchSemaphore(value: 0)
-            AVCaptureDevice.requestAccess(for: .audio) { _ in s.signal() }
-            _ = s.wait(timeout: .now() + 300)
-        }
-        if AVCaptureDevice.authorizationStatus(for: .audio) != .authorized { sair("negado", 2) }
+        pedirPraOuvir()
     }
     guard let mesa = acharAudio() else { sair("semmesa", 3) }
     let quadrosPedidos = gravando ? Int(Double(arg[3])! * 48000) : 0
@@ -118,6 +126,170 @@ if CommandLine.arguments.count > 3, ["gravar", "tocar"].contains(CommandLine.arg
         try! pego.withUnsafeBytes { Data($0) }.write(to: URL(fileURLWithPath: destinoDoArquivo))
     }
     sair("pronto", 0)
+}
+
+// ── A banda inteira ─────────────────────────────────────────────────
+// O som não pode esperar o disco: entre os dois tem uma fila
+let BANDA = 16, CABECALHO = 68
+final class Fila {
+    let cap: Int, b: UnsafeMutablePointer<Float>
+    var ini = 0, qtd = 0 // em amostras
+    init(quadros: Int) { cap = quadros * BANDA; b = .allocate(capacity: cap); b.initialize(repeating: 0, count: cap) }
+    var quadros: Int { qtd / BANDA }
+    func limpar() { ini = 0; qtd = 0 }
+}
+func taxaDe(_ d: AudioDeviceID) -> Double {
+    var a = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyNominalSampleRate, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
+    var v = 0.0, t = UInt32(8)
+    return AudioObjectGetPropertyData(d, &a, 0, nil, &t, &v) == noErr ? v : 0
+}
+// WAV de 24 bits com 16 canais: abre também em programa de gravação
+func cabecalho(taxa: Int, bytes: Int) -> Data {
+    var d = Data()
+    func t(_ s: String) { d.append(contentsOf: Array(s.utf8)) }
+    func n<T: FixedWidthInteger>(_ v: T) { withUnsafeBytes(of: v.littleEndian) { d.append(contentsOf: $0) } }
+    t("RIFF"); n(UInt32(min(bytes + CABECALHO - 8, Int(UInt32.max)))); t("WAVEfmt "); n(UInt32(40))
+    n(UInt16(0xFFFE)); n(UInt16(BANDA)); n(UInt32(taxa)); n(UInt32(taxa * BANDA * 3)); n(UInt16(BANDA * 3)); n(UInt16(24))
+    n(UInt16(22)); n(UInt16(24)); n(UInt32(0)); d.append(contentsOf: [1, 0, 0, 0, 0, 0, 0x10, 0, 0x80, 0, 0, 0xAA, 0, 0x38, 0x9B, 0x71])
+    t("data"); n(UInt32(min(bytes, Int(UInt32.max))))
+    return d
+}
+
+if CommandLine.arguments.count > 2, CommandLine.arguments[1] == "gravarbanda" {
+    pedirPraOuvir()
+    guard let mesa = acharAudio() else { sair("semmesa", 3) }
+    let taxa = Int(taxaDe(mesa)), caminho = CommandLine.arguments[2]
+    guard taxa > 0, FileManager.default.createFile(atPath: caminho, contents: cabecalho(taxa: taxa, bytes: 0)),
+          let arq = FileHandle(forWritingAtPath: caminho) else { sair("disco", 6) }
+    let fila = Fila(quadros: taxa * 10), trava = NSLock()
+    var perdeu = false, parar = false
+    var proc: AudioDeviceIOProcID?
+    AudioDeviceCreateIOProcIDWithBlock(&proc, mesa, nil) { _, ent, _, sai, _ in
+        for b in UnsafeMutableAudioBufferListPointer(sai) { if let m = b.mData { memset(m, 0, Int(b.mDataByteSize)) } }
+        trava.lock(); defer { trava.unlock() }
+        var base = 0, n = 0
+        let fim = fila.ini + fila.qtd
+        for b in UnsafeMutableAudioBufferListPointer(UnsafeMutablePointer(mutating: ent)) {
+            let c = Int(b.mNumberChannels)
+            guard let m = b.mData, c > 0 else { continue }
+            let p = m.assumingMemoryBound(to: Float.self)
+            n = Int(b.mDataByteSize) / 4 / c
+            if fila.qtd + n * BANDA > fila.cap { perdeu = true; return }
+            for k in 0..<c where base + k < BANDA { for f in 0..<n { fila.b[(fim + f * BANDA + base + k) % fila.cap] = p[f * c + k] } }
+            base += c
+        }
+        fila.qtd += n * BANDA
+    }
+    try! arq.seekToEnd()
+    guard AudioDeviceStart(mesa, proc) == noErr else { sair("semsom", 4) }
+    print("indo")
+    DispatchQueue.global().async { while let l = readLine() { if l == "parar" { break } }; trava.lock(); parar = true; trava.unlock() }
+    var bytes = 0, picos = [Float](repeating: 0, count: BANDA), avisado = 0, marcado = 0
+    var lote = [UInt8]()
+    while true {
+        usleep(100_000)
+        trava.lock()
+        let acabou = parar, q = fila.qtd, ini = fila.ini, falhou = perdeu
+        trava.unlock()
+        if acabou { AudioDeviceStop(mesa, proc) }
+        lote.removeAll(keepingCapacity: true)
+        for i in 0..<q {
+            let v = fila.b[(ini + i) % fila.cap], a = abs(v)
+            if a > picos[i % BANDA] { picos[i % BANDA] = a }
+            let x = Int32(max(-1, min(1, v)) * 8388607)
+            lote.append(UInt8(truncatingIfNeeded: x)); lote.append(UInt8(truncatingIfNeeded: x >> 8)); lote.append(UInt8(truncatingIfNeeded: x >> 16))
+        }
+        trava.lock(); fila.ini = (fila.ini + q) % fila.cap; fila.qtd -= q; trava.unlock()
+        do { try arq.write(contentsOf: lote) } catch { sair("disco", 6) }
+        bytes += lote.count
+        let ds = bytes * 2 / (taxa * BANDA * 3) // meios segundos
+        if ds > avisado || acabou {
+            avisado = ds
+            print("t \(String(format: "%.1f", Double(bytes) / Double(taxa * BANDA * 3))) " + picos.map { String(Int((20 * log10(max($0, 1e-5))).rounded())) }.joined(separator: ","))
+            picos = [Float](repeating: 0, count: BANDA)
+        }
+        // De vez em quando acerta o tamanho: se o Mac desligar, o que gravou vale
+        if ds > marcado + 10 || acabou {
+            marcado = ds
+            do { try arq.seek(toOffset: 0); try arq.write(contentsOf: cabecalho(taxa: taxa, bytes: bytes)); try arq.seekToEnd() } catch { sair("disco", 6) }
+        }
+        if acabou { try? arq.close(); sair(falhou ? "perdeu" : "pronto", falhou ? 7 : 0) }
+        if falhou { trava.lock(); parar = true; trava.unlock() }
+    }
+}
+
+if CommandLine.arguments.count > 4, CommandLine.arguments[1] == "tocarbanda" {
+    let arg = CommandLine.arguments, volumes = arg[4].split(separator: ",").map { Float($0) ?? 0 }
+    guard let mesa = acharAudio() else { sair("semmesa", 3) }
+    guard let arq = FileHandle(forReadingAtPath: arg[2]), let c = try? arq.read(upToCount: CABECALHO), c.count == CABECALHO, volumes.count == BANDA,
+          Int(c[22]) == BANDA, Int(c[34]) == 24 else { sair("arquivo", 8) }
+    let taxa = Int(taxaDe(mesa)), doArquivo = (0..<4).reduce(0) { $0 | Int(c[24 + $1]) << (8 * $1) }
+    guard taxa == doArquivo else { sair("taxa", 9) }
+    let porQuadro = BANDA * 3, total = (Int((try? arq.seekToEnd()) ?? 0) - CABECALHO) / porQuadro
+    guard total > taxa / 2 else { sair("arquivo", 8) }
+    let fila = Fila(quadros: taxa * 3), trava = NSLock()
+    var lendo = 0, tocada = 0, parar = false, subida: Float = 0 // sobe e desce em 30 ms, sem estalo
+    func ir(_ seg: Double) { lendo = max(0, min(total - 1, Int(seg * Double(taxa)))); tocada = lendo; fila.limpar(); subida = 0 }
+    ir(Double(arg[3]) ?? 0)
+    func encher() {
+        while true {
+            trava.lock(); let falta = fila.cap / BANDA - fila.quadros, de = lendo; trava.unlock()
+            let n = min(falta, taxa / 4, total - de)
+            if falta < taxa / 4 { return }
+            guard (try? arq.seek(toOffset: UInt64(CABECALHO + de * porQuadro))) != nil, let d = try? arq.read(upToCount: n * porQuadro), d.count == n * porQuadro else { return }
+            trava.lock()
+            if lendo == de { // ninguém pulou no meio
+                d.withUnsafeBytes { (p: UnsafeRawBufferPointer) in
+                    let fim = fila.ini + fila.qtd
+                    for i in 0..<(n * BANDA) {
+                        let x = Int32(p[i * 3]) | Int32(p[i * 3 + 1]) << 8 | Int32(Int8(bitPattern: p[i * 3 + 2])) << 16
+                        fila.b[(fim + i) % fila.cap] = max(-0.98, min(0.98, Float(x) / 8388607 * volumes[i % BANDA]))
+                    }
+                }
+                fila.qtd += n * BANDA
+                lendo = (de + n) % total
+            }
+            trava.unlock()
+        }
+    }
+    encher()
+    var proc: AudioDeviceIOProcID?
+    AudioDeviceCreateIOProcIDWithBlock(&proc, mesa, nil) { _, _, _, sai, _ in
+        trava.lock(); defer { trava.unlock() }
+        var base = 0, n = 0, s = subida
+        let passo = 1 / (0.03 * Float(taxa))
+        for b in UnsafeMutableAudioBufferListPointer(sai) {
+            let c = Int(b.mNumberChannels)
+            guard let m = b.mData, c > 0 else { continue }
+            memset(m, 0, Int(b.mDataByteSize))
+            let p = m.assumingMemoryBound(to: Float.self), quer = Int(b.mDataByteSize) / 4 / c
+            n = min(quer, fila.quadros); s = subida
+            for f in 0..<n {
+                s = parar ? max(0, s - passo) : min(1, s + passo)
+                for k in 0..<c where base + k < BANDA { p[f * c + k] = fila.b[(fila.ini + f * BANDA + base + k) % fila.cap] * s }
+            }
+            base += c
+        }
+        subida = s
+        fila.ini = (fila.ini + n * BANDA) % fila.cap; fila.qtd -= n * BANDA
+        tocada = (tocada + n) % total
+    }
+    guard AudioDeviceStart(mesa, proc) == noErr else { sair("semsom", 4) }
+    print("indo")
+    DispatchQueue.global().async {
+        while let l = readLine() { if l.hasPrefix("ir "), let v = Double(l.dropFirst(3)) { trava.lock(); ir(v); trava.unlock() } }
+        trava.lock(); parar = true; trava.unlock()
+    }
+    var volta = 0, esperando = 0
+    while true {
+        encher()
+        usleep(50_000); volta += 1
+        trava.lock(); let t = Double(tocada) / Double(taxa), saindo = parar, fim = parar && subida <= 0; trava.unlock()
+        // Sem o cabo, ninguém mais pede som e a descida não acaba
+        if saindo { esperando += 1; if esperando > 10 { sair("pronto", 0) } }
+        if fim { AudioDeviceStop(mesa, proc); sair("pronto", 0) }
+        if volta % 10 == 0 { print("t \(String(format: "%.1f", t))") }
+    }
 }
 
 // ── Click ───────────────────────────────────────────────────────────

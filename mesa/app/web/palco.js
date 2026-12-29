@@ -303,7 +303,8 @@ function desenhar() {
   sinal.textContent = !noAr ? 'sem o Mac' : visao.pronta ? 'na mesa' : 'mesa parada'
   sinal.classList.toggle('ok', noAr && visao.pronta)
   const outros = visao.falando || []
-  const fala = outros.length ? `${outros.length > 1 ? `${outros.slice(0, -1).join(', ')} e ${outros.at(-1)} estão` : `${outros[0]} está`} falando com a banda.` : null
+  const fala = outros.length ? `${outros.length > 1 ? `${outros.slice(0, -1).join(', ')} e ${outros.at(-1)} estão` : `${outros[0]} está`} falando com a banda.`
+    : visao.fita === 'tocando' ? 'A gravação está tocando no lugar dos microfones. Acerte o seu retorno com calma.' : visao.fita === 'gravando' ? 'Gravando a banda.' : null
   const texto = !noAr ? 'Sem ligação com o Mac. Confira se o celular está no Wi-Fi da banda.' : recado || fala || (qual === 'retorno' && visao.motivo) || null
   faixa.hidden = !texto
   faixa.textContent = texto || ''
@@ -317,7 +318,7 @@ function desenhar() {
   botaoFalar.classList.toggle('falando', Boolean(pulso))
   botaoFalar.setAttribute('aria-pressed', String(Boolean(pulso)))
   botaoFalar.textContent = pulso ? 'Fora do PA. Toque pra voltar' : 'Falar'
-  botaoFalar.disabled = !pulso && (!noAr || !visao.pronta)
+  botaoFalar.disabled = !pulso && (!noAr || !visao.pronta || visao.fita === 'tocando')
   botaoClick.hidden = !liberado
   botaoClick.setAttribute('aria-pressed', String(Boolean(c.ligado)))
   botaoClick.textContent = c.ligado ? 'Click ligado' : 'Click'
